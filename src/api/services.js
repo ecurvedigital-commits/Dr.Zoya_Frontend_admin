@@ -86,3 +86,74 @@ export const accountApi = {
   changePassword: ({ currentPassword, newPassword }) =>
     api.patch("/admin/me/password", { currentPassword, newPassword }), // 204 → logged out
 };
+
+// ---------- 4. Inventory Management ----------
+function toProductPayload(data, imageFile) {
+  if (!imageFile) return data;
+  const fd = new FormData();
+  Object.entries(data).forEach(([k, val]) => {
+    if (val !== undefined && val !== null) fd.append(k, String(val));
+  });
+  fd.append("image", imageFile);
+  return fd;
+}
+
+export const inventoryApi = {
+  dashboard: (params = {}) => api.get("/admin/inventory/dashboard", { params }),
+
+  // Categories
+  listCategories: (params = {}) => api.get("/admin/inventory/categories", { params }),
+  createCategory: (body) => api.post("/admin/inventory/categories", body),
+  updateCategory: (id, body) => api.patch(`/admin/inventory/categories/${id}`, body),
+  deleteCategory: (id) => api.delete(`/admin/inventory/categories/${id}`),
+
+  // Locations
+  listLocations: () => api.get("/admin/inventory/locations"),
+  createLocation: (body) => api.post("/admin/inventory/locations", body),
+  updateLocation: (id, body) => api.patch(`/admin/inventory/locations/${id}`, body),
+
+  // Suppliers
+  listSuppliers: (params = {}) => api.get("/admin/inventory/suppliers", { params }),
+  getSupplier: (id) => api.get(`/admin/inventory/suppliers/${id}`),
+  createSupplier: (body) => api.post("/admin/inventory/suppliers", body),
+  updateSupplier: (id, body) => api.patch(`/admin/inventory/suppliers/${id}`, body),
+  deleteSupplier: (id) => api.delete(`/admin/inventory/suppliers/${id}`),
+
+  // Products
+  listProducts: (params = {}) => api.get("/admin/inventory/products", { params }),
+  getProduct: (id) => api.get(`/admin/inventory/products/${id}`),
+  createProduct: (data, imageFile) => api.post("/admin/inventory/products", toProductPayload(data, imageFile)),
+  updateProduct: (id, data, imageFile) => api.patch(`/admin/inventory/products/${id}`, toProductPayload(data, imageFile)),
+  deleteProduct: (id) => api.delete(`/admin/inventory/products/${id}`),
+
+  // Purchase Orders
+  listPurchases: (params = {}) => api.get("/admin/inventory/purchases", { params }),
+  getPurchase: (id) => api.get(`/admin/inventory/purchases/${id}`),
+  createPurchase: (body) => api.post("/admin/inventory/purchases", body),
+  updatePurchase: (id, body) => api.patch(`/admin/inventory/purchases/${id}`, body),
+  submitPurchase: (id) => api.post(`/admin/inventory/purchases/${id}/submit`),
+  cancelPurchase: (id, reason) => api.post(`/admin/inventory/purchases/${id}/cancel`, { reason }),
+  recordPayment: (id, body) => api.post(`/admin/inventory/purchases/${id}/payment`, body),
+
+  // Goods Receipts & Purchase Returns
+  listGoodsReceipts: (params = {}) => api.get("/admin/inventory/goods-receipts", { params }),
+  createGoodsReceipt: (body) => api.post("/admin/inventory/goods-receipts", body),
+  listPurchaseReturns: (params = {}) => api.get("/admin/inventory/purchase-returns", { params }),
+  createPurchaseReturn: (body) => api.post("/admin/inventory/purchase-returns", body),
+
+  // Stock & Movements
+  listStock: (params = {}) => api.get("/admin/inventory/stock", { params }),
+  listTransactions: (params = {}) => api.get("/admin/inventory/transactions", { params }),
+  manualInward: (body) => api.post("/admin/inventory/stock/inward", body),
+  stockOutward: (body) => api.post("/admin/inventory/stock/outward", body),
+  stockAdjustment: (body) => api.post("/admin/inventory/stock/adjustment", body),
+  stockTransfer: (body) => api.post("/admin/inventory/stock/transfer", body),
+
+  // Batches & Expiry
+  listBatches: (params = {}) => api.get("/admin/inventory/batches", { params }),
+  updateBatchStatus: (id, body) => api.patch(`/admin/inventory/batches/${id}/status`, body),
+  expiryAlerts: (params = {}) => api.get("/admin/inventory/expiry-alerts", { params }),
+
+  // Reports
+  getReport: (type, params = {}) => api.get(`/admin/inventory/reports/${type}`, { params }),
+};

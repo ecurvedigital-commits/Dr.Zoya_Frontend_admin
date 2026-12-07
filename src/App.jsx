@@ -12,6 +12,18 @@ import Payroll from "./pages/Payroll";
 import Settings from "./pages/Settings";
 import AuditLogs from "./pages/AuditLogs";
 import Account from "./pages/Account";
+import InventoryDashboard from "./pages/inventory/InventoryDashboard";
+import Products from "./pages/inventory/Products";
+import ProductDetail from "./pages/inventory/ProductDetail";
+import Categories from "./pages/inventory/Categories";
+import Suppliers from "./pages/inventory/Suppliers";
+import SupplierDetail from "./pages/inventory/SupplierDetail";
+import Purchases from "./pages/inventory/Purchases";
+import PurchaseDetail from "./pages/inventory/PurchaseDetail";
+import StockInward from "./pages/inventory/StockInward";
+import StockManagement from "./pages/inventory/StockManagement";
+import BatchesExpiry from "./pages/inventory/BatchesExpiry";
+import InventoryReports from "./pages/inventory/InventoryReports";
 
 export default function App() {
   const { status } = useAuth();
@@ -47,6 +59,21 @@ export default function App() {
         <Route path="settings" element={<Settings />} />
         <Route path="audit-logs" element={<AuditLogs />} />
         <Route path="account" element={<Account />} />
+        <Route path="inventory" element={<InventoryDashboard />} />
+        <Route path="inventory/products" element={<Products />} />
+        <Route path="inventory/products/:id" element={<ProductDetail />} />
+        <Route path="inventory/categories" element={<Categories />} />
+        <Route path="inventory/suppliers" element={<Suppliers />} />
+        <Route path="inventory/suppliers/:id" element={<SupplierDetail />} />
+        <Route path="inventory/purchases" element={<Purchases />} />
+        <Route path="inventory/purchases/:id" element={<PurchaseDetail />} />
+        <Route path="inventory/inward" element={<StockInward />} />
+        <Route path="inventory/stock" element={<StockManagement key="stock" initialTab="stock" />} />
+        <Route path="inventory/adjustments" element={<StockManagement key="adjustments" initialTab="adjustments" />} />
+        <Route path="inventory/transfers" element={<StockManagement key="transfers" initialTab="transfers" />} />
+        <Route path="inventory/batches" element={<BatchesExpiry key="batches" initialTab="batches" />} />
+        <Route path="inventory/expiry" element={<BatchesExpiry key="expiry" initialTab="expiry" />} />
+        <Route path="inventory/reports" element={<InventoryReports />} />
       </Route>
       <Route path="*" element={<Navigate to="/admin" replace />} />
     </Routes>

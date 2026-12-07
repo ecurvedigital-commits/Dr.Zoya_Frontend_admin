@@ -17,6 +17,20 @@ const NAV = [
     ],
   },
   {
+    section: "Inventory",
+    items: [
+      { to: "/admin/inventory", label: "Inventory Overview", icon: "barChart", end: true },
+      { to: "/admin/inventory/products", label: "Products", icon: "box" },
+      { to: "/admin/inventory/categories", label: "Categories", icon: "tag" },
+      { to: "/admin/inventory/suppliers", label: "Suppliers", icon: "truck" },
+      { to: "/admin/inventory/purchases", label: "Purchase Orders", icon: "cart" },
+      { to: "/admin/inventory/inward", label: "Stock Inward", icon: "download" },
+      { to: "/admin/inventory/stock", label: "Stock & Movements", icon: "sliders" },
+      { to: "/admin/inventory/batches", label: "Batches & Expiry", icon: "layers" },
+      { to: "/admin/inventory/reports", label: "Inventory Reports", icon: "fileText" },
+    ],
+  },
+  {
     section: "System",
     items: [
       { to: "/admin/settings", label: "Settings", icon: "settings" },
