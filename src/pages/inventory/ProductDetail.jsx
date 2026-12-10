@@ -73,7 +73,12 @@ export default function ProductDetail() {
         <Card className="p-4" bodyClass="">
           <p className="text-xs font-bold uppercase tracking-wider text-slate-400">Current Stock</p>
           <p className="mt-1 text-2xl font-extrabold tabular-nums text-slate-900">{p.currentStock} {p.unit}</p>
-          <p className="mt-1 text-xs text-slate-500">Min: {p.minStock} · Reorder: {p.reorderLevel}</p>
+          <p className="mt-1 text-xs text-slate-500">
+            Sellable: <b>{p.sellableStock ?? p.currentStock}</b>
+            {p.quarantinedStock > 0 && <span className="text-amber-700"> · {p.quarantinedStock} quarantined</span>}
+            {p.expiredStock > 0 && <span className="text-rose-600"> · {p.expiredStock} expired</span>}
+            {` · Min: ${p.minStock}`}
+          </p>
         </Card>
         <Card className="p-4" bodyClass="">
           <p className="text-xs font-bold uppercase tracking-wider text-slate-400">Pricing &amp; Tax</p>

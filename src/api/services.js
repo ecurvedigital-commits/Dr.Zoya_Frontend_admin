@@ -29,7 +29,7 @@ export const selfiePath = (recordId) => `/attendance/${recordId}/selfie`;
 
 // ---------- 3. Admin dashboard ----------
 export const dashboardApi = {
-  get: () => api.get("/admin/dashboard"),
+  get: (params = {}) => api.get("/admin/dashboard", { params }),
 };
 
 // ---------- 3.1 Employees ----------
@@ -154,6 +154,94 @@ export const inventoryApi = {
   updateBatchStatus: (id, body) => api.patch(`/admin/inventory/batches/${id}/status`, body),
   expiryAlerts: (params = {}) => api.get("/admin/inventory/expiry-alerts", { params }),
 
+  // Staff Stock Discrepancy Reports
+  listDiscrepancies: (params = {}) => api.get("/admin/inventory/discrepancies", { params }),
+  resolveDiscrepancy: (id, body) => api.post(`/admin/inventory/discrepancies/${id}/resolve`, body),
+
   // Reports
   getReport: (type, params = {}) => api.get(`/admin/inventory/reports/${type}`, { params }),
+
+  // Product Sales Ledger
+  listSales: (params = {}) => api.get("/admin/inventory/sales", { params }),
+  getSale: (id) => api.get(`/admin/inventory/sales/${id}`),
+};
+
+// ---------- 5. Finance, Expenses, P&L & Appointments ----------
+export const financeApi = {
+  // Expenses
+  listExpenses: (params = {}) => api.get("/admin/finance/expenses", { params }),
+  createExpense: (body) => api.post("/admin/finance/expenses", body),
+  updateExpense: (id, body) => api.patch(`/admin/finance/expenses/${id}`, body),
+  deleteExpense: (id) => api.delete(`/admin/finance/expenses/${id}`),
+
+  // Profit & Loss
+  getPnL: (params = {}) => api.get("/admin/finance/pnl", { params }),
+
+  // Appointments & Consultations (Admin)
+  listAppointments: (params = {}) => api.get("/admin/finance/appointments", { params }),
+  listConsultations: (params = {}) => api.get("/admin/finance/consultations", { params }),
+  listServices: () => api.get("/admin/finance/services"),
+  createService: (body) => api.post("/admin/finance/services", body),
+  updateService: (id, body) => api.patch(`/admin/finance/services/${id}`, body),
+  deleteService: (id) => api.delete(`/admin/finance/services/${id}`),
+
+  // Shared Front Desk actions (admin also allowed)
+  suggestPatients: (q = "") => api.get("/appointments/patients", { params: { q } }),
+  createAppointment: (body) => api.post("/appointments", body),
+  collectAppointmentPayment: (id, body) => api.post(`/appointments/${id}/collect-payment`, body),
+  updateAppointmentStatus: (id, body) => api.patch(`/appointments/${id}/status`, body),
+  createConsultation: (body) => api.post("/consultations", body),
+  updateConsultation: (id, body) => api.patch(`/consultations/${id}`, body),
+  collectConsultationPayment: (id, body) => api.post(`/consultations/${id}/collect-payment`, body),
+  updateConsultationStatus: (id, body) => api.patch(`/consultations/${id}/status`, body),
+};
+
+// ---------- 6. Patients & Phase-Wise Billing ----------
+function toPatientPayload(data, imageFile) {
+  if (!imageFile) return data;
+  const fd = new FormData();
+  Object.entries(data).forEach(([k, val]) => {
+    if (val === undefined || val === null) return;
+    fd.append(k, Array.isArray(val) ? JSON.stringify(val) : String(val));
+  });
+  fd.append("image", imageFile);
+  return fd;
+}
+
+export const patientsApi = {
+  config: () => api.get("/patients/config"),
+  list: (params = {}) => api.get("/patients", { params }),
+  get: (id) => api.get(`/patients/${id}`),
+  create: (data, imageFile) => api.post("/patients", toPatientPayload(data, imageFile)),
+  update: (id, data, imageFile) => api.patch(`/patients/${id}`, toPatientPayload(data, imageFile)),
+  remove: (id) => api.delete(`/patients/${id}`),
+  restore: (id) => api.patch(`/patients/${id}/restore`),
+  permanentRemove: (id) => api.delete(`/patients/${id}?permanent=true`),
+  importCsv: (rows) => api.post("/patients/import", { rows }),
+
+  listAlertPresets: () => api.get("/patients/alert-presets"),
+  createAlertPreset: (label) => api.post("/patients/alert-presets", { label }),
+  updateAlertPreset: (id, label) => api.patch(`/patients/alert-presets/${id}`, { label }),
+  deleteAlertPreset: (id) => api.delete(`/patients/alert-presets/${id}`),
+
+  addNote: (id, body) => api.post(`/patients/${id}/notes`, body),
+  deleteNote: (id, noteId) => api.delete(`/patients/${id}/notes/${noteId}`),
+  addQuestionnaire: (id, body) => api.post(`/patients/${id}/questionnaires`, body),
+  addConsent: (id, body) => api.post(`/patients/${id}/consents`, body),
+  uploadFile: (id, data, file) => {
+    const fd = new FormData();
+    Object.entries(data).forEach(([k, val]) => {
+      if (val !== undefined && val !== null) fd.append(k, String(val));
+    });
+    fd.append("file", file);
+    return api.post(`/patients/${id}/files`, fd);
+  },
+  deleteFile: (id, fileId) => api.delete(`/patients/${id}/files/${fileId}`),
+  linkFamily: (id, body) => api.post(`/patients/${id}/family`, body),
+  unlinkFamily: (id, linkId) => api.delete(`/patients/${id}/family/${linkId}`),
+
+  listInvoices: (params = {}) => api.get("/patients/invoices/all", { params }),
+  createInvoice: (patientId, body) => api.post(`/patients/${patientId}/invoices`, body),
+  acceptPayment: (invoiceId, body) => api.post(`/patients/invoices/${invoiceId}/payments`, body),
+  cancelInvoice: (invoiceId, reason) => api.post(`/patients/invoices/${invoiceId}/cancel`, { reason }),
 };

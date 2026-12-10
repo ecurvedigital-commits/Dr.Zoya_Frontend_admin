@@ -2,7 +2,7 @@ import { useState } from "react";
 import { employeesApi } from "../../api/services";
 import { useToast } from "../../context/contexts";
 import { clinicDateKey, clinicYearMonth, compact, fieldErrors, formatMoney, pad, randomPassword } from "../../utils/format";
-import { Button, Dialog, Field, FormError, Input, PasswordInput, Textarea } from "../ui";
+import { Button, Dialog, Field, FormError, Input, PasswordInput, Select, Textarea } from "../ui";
 import Icon from "../Icon";
 
 export function CopyButton({ value, label = "Copy" }) {
@@ -64,13 +64,13 @@ export function EmployeeFormModal({ open, employee, onClose, onSaved }) {
   const [form, setForm] = useState(() =>
     isEdit
       ? {
-          ...EMPTY,
-          name: employee.name || "",
-          designation: employee.designation || "",
-          phone: employee.phone || "",
-          email: employee.email || "",
-          joiningDate: employee.joiningDate || "",
-        }
+        ...EMPTY,
+        name: employee.name || "",
+        designation: employee.designation || "",
+        phone: employee.phone || "",
+        email: employee.email || "",
+        joiningDate: employee.joiningDate || "",
+      }
       : { ...EMPTY, joiningDate: clinicDateKey() },
   );
   const [errors, setErrors] = useState({});
@@ -447,3 +447,167 @@ export function ReasonDialog({ open, onClose, title, description, confirmLabel =
     </Dialog>
   );
 }
+
+/** Assign or unassign inventory, product selling & front-desk appointment permissions + optional discount caps. */
+export function StaffPermissionsModal({ open = true, employee, onClose, onSaved }) {
+  const toast = useToast();
+  const [inventoryLevel, setInventoryLevel] = useState(
+    employee?.canManageInventory ? "manager" : employee?.canAccessInventory ? "usage" : "off",
+  );
+  const [canSell, setCanSell] = useState(Boolean(employee?.canSellInventory));
+  const [maxSaleDiscount, setMaxSaleDiscount] = useState(
+    employee?.maxSaleDiscountPercent != null ? String(employee.maxSaleDiscountPercent) : "",
+  );
+  const [canAppointments, setCanAppointments] = useState(Boolean(employee?.canManageAppointments));
+  const [maxApptDiscount, setMaxApptDiscount] = useState(
+    employee?.maxAppointmentDiscountPercent != null ? String(employee.maxAppointmentDiscountPercent) : "",
+  );
+  const [canPatients, setCanPatients] = useState(Boolean(employee?.canManagePatients));
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState(null);
+
+  const validPct = (val) => {
+    if (val.trim() === "") return true;
+    const n = Number(val);
+    return !Number.isNaN(n) && n >= 0 && n <= 100;
+  };
+
+  const submit = async (ev) => {
+    ev.preventDefault();
+    if (!validPct(maxSaleDiscount) || !validPct(maxApptDiscount)) {
+      return setError("Discount limits must be between 0 and 100.");
+    }
+    setSaving(true);
+    setError(null);
+    try {
+      const { employee: saved } = await employeesApi.update(employee.id, {
+        canAccessInventory: inventoryLevel === "usage" || inventoryLevel === "manager",
+        canManageInventory: inventoryLevel === "manager",
+        canSellInventory: canSell,
+        maxSaleDiscountPercent: maxSaleDiscount.trim() === "" ? null : Number(maxSaleDiscount),
+        canManageAppointments: canAppointments,
+        maxAppointmentDiscountPercent: maxApptDiscount.trim() === "" ? null : Number(maxApptDiscount),
+        canManagePatients: canPatients,
+      });
+      toast.success(`Portal permissions updated for ${employee.name}`);
+      onSaved?.(saved);
+      onClose();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Dialog
+      open={open}
+      onClose={onClose}
+      title="Staff Portal Permissions"
+      subtitle={`${employee.name} (${employee.employeeId})`}
+      icon="shield"
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose}>Cancel</Button>
+          <Button type="submit" form="sell-perm-form" loading={saving} icon="check">Save Permissions</Button>
+        </>
+      }
+    >
+      <form id="sell-perm-form" onSubmit={submit} className="space-y-4" noValidate>
+        <FormError error={error} />
+
+        <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4 space-y-2">
+          <Field
+            label="Inventory Access Level"
+            hint={
+              inventoryLevel === "manager"
+                ? "Manager: Add/edit products & categories, receive PO goods inward, transfer stock, quarantine batches, consume & report discrepancy."
+                : inventoryLevel === "usage"
+                  ? "Usage Only: View live stock & expiry alerts, log clinic consumption & report discrepancies."
+                  : "Off: Inventory tab is hidden in their Employee Portal."
+            }
+          >
+            <Select value={inventoryLevel} onChange={(e) => setInventoryLevel(e.target.value)}>
+              <option value="off">Off (No Access)</option>
+              <option value="usage">Usage Only (View &amp; Consume)</option>
+              <option value="manager">Manager (Store Keeper)</option>
+            </Select>
+          </Field>
+        </div>
+
+        <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4 space-y-3">
+          <label className="flex cursor-pointer items-center justify-between gap-3">
+            <div>
+              <p className="text-sm font-bold text-slate-800">Inventory Product Sales (POS)</p>
+              <p className="text-xs text-slate-500">Shows Sell Products &amp; Dynamic UPI QR checkout in their portal.</p>
+            </div>
+            <input
+              type="checkbox"
+              checked={canSell}
+              onChange={(e) => setCanSell(e.target.checked)}
+              className="h-5 w-5 cursor-pointer rounded border-slate-300 text-indigo-600"
+            />
+          </label>
+          {canSell && (
+            <Field label="Product Sale Max Discount Override (%)" hint="Blank = clinic default in Settings">
+              <Input
+                type="number"
+                min="0"
+                max="100"
+                step="0.5"
+                value={maxSaleDiscount}
+                onChange={(e) => setMaxSaleDiscount(e.target.value)}
+                placeholder="Use clinic default"
+              />
+            </Field>
+          )}
+        </div>
+
+        <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4 space-y-3">
+          <label className="flex cursor-pointer items-center justify-between gap-3">
+            <div>
+              <p className="text-sm font-bold text-slate-800">Front-Desk Appointments &amp; Payments</p>
+              <p className="text-xs text-slate-500">Shows Appointments booking &amp; fee collection in their portal.</p>
+            </div>
+            <input
+              type="checkbox"
+              checked={canAppointments}
+              onChange={(e) => setCanAppointments(e.target.checked)}
+              className="h-5 w-5 cursor-pointer rounded border-slate-300 text-indigo-600"
+            />
+          </label>
+          {canAppointments && (
+            <Field label="Appointment Max Discount Override (%)" hint="Blank = clinic default in Settings">
+              <Input
+                type="number"
+                min="0"
+                max="100"
+                step="0.5"
+                value={maxApptDiscount}
+                onChange={(e) => setMaxApptDiscount(e.target.value)}
+                placeholder="Use clinic default"
+              />
+            </Field>
+          )}
+        </div>
+
+        <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4">
+          <label className="flex cursor-pointer items-center justify-between gap-3">
+            <div>
+              <p className="text-sm font-bold text-slate-800">Patients Directory &amp; Phase Billing</p>
+              <p className="text-xs text-slate-500">Shows Patients directory, profile tabs, &amp; partial-payment invoice collection.</p>
+            </div>
+            <input
+              type="checkbox"
+              checked={canPatients}
+              onChange={(e) => setCanPatients(e.target.checked)}
+              className="h-5 w-5 cursor-pointer rounded border-slate-300 text-indigo-600"
+            />
+          </label>
+        </div>
+      </form>
+    </Dialog>
+  );
+}
+
+export const SellPermissionModal = StaffPermissionsModal;

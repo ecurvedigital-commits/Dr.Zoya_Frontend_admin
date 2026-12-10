@@ -1,11 +1,13 @@
 import { useState } from "react";
 import { inventoryApi } from "../../api/services";
 import useAsync from "../../hooks/useAsync";
+import { useAuth, useToast } from "../../context/contexts";
 import Icon from "../../components/Icon";
 import { EmptyState, ErrorState, Spinner } from "../../components/Loader";
 import { Button, Card, Input, PageHeader, Pill, Select, Table } from "../../components/ui";
 import { formatDate, formatDateTime, formatMoney } from "../../utils/format";
 import { exportCsvFile, STOCK_STATUS_META } from "../../utils/inventory";
+import { exportInventoryReportPdf } from "../../utils/inventoryPdf";
 
 const REPORT_TYPES = [
   { key: "current-stock", label: "Current Stock Report", group: "stock" },
@@ -22,6 +24,8 @@ const REPORT_TYPES = [
 ];
 
 export default function InventoryReports() {
+  const { clinicName, user } = useAuth();
+  const toast = useToast();
   const [type, setType] = useState("current-stock");
   const [q, setQ] = useState("");
   const [category, setCategory] = useState("");
@@ -30,6 +34,7 @@ export default function InventoryReports() {
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [nearDays, setNearDays] = useState("30");
+  const [pdfBusy, setPdfBusy] = useState(false);
 
   const { data: meta } = useAsync(
     () =>
@@ -68,15 +73,47 @@ export default function InventoryReports() {
     );
   };
 
+  const handlePdf = async () => {
+    if (!rows.length) return;
+    setPdfBusy(true);
+    try {
+      const catName = (meta?.categories || []).find((c) => c.id === category)?.name;
+      const supName = (meta?.suppliers || []).find((s) => s.id === supplier)?.name;
+      const locName = (meta?.locations || []).find((l) => l.id === locationId)?.name;
+      await exportInventoryReportPdf({
+        clinicName,
+        preparedBy: user?.name || "Administrator",
+        reportType: type,
+        reportTitle: activeMeta.label,
+        group: activeMeta.group,
+        summary: data?.summary || {},
+        rows,
+        filters: [
+          q.trim() ? `Search: "${q.trim()}"` : null,
+          catName ? `Category: ${catName}` : null,
+          supName ? `Supplier: ${supName}` : null,
+          locName ? `Location: ${locName}` : null,
+          from || to ? `Dates: ${from || "Start"} to ${to || "Today"}` : null,
+          activeMeta.group === "expiry" ? `Window: ${nearDays} days` : null,
+        ],
+      });
+      toast.success("PDF report downloaded");
+    } catch (err) {
+      toast.error(err?.message || "Could not generate PDF");
+    } finally {
+      setPdfBusy(false);
+    }
+  };
+
   return (
     <>
       <PageHeader
         title="Inventory Reports"
-        subtitle="Filterable stock, valuation, expiry, purchase & movement reports with CSV export"
+        subtitle="Filterable stock, valuation, expiry, purchase & movement reports with PDF & CSV export"
         actions={
           <>
             <Button variant="secondary" icon="refresh" onClick={() => reload()} loading={loading}>Refresh</Button>
-            <Button variant="secondary" icon="fileText" onClick={() => window.print()}>Print</Button>
+            <Button variant="secondary" icon="fileText" onClick={handlePdf} loading={pdfBusy} disabled={!rows.length}>Export PDF</Button>
             <Button icon="download" onClick={handleExport} disabled={!rows.length}>Export CSV</Button>
           </>
         }

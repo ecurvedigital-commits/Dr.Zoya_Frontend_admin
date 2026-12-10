@@ -6,7 +6,7 @@ import { Avatar } from "../components/Brand";
 import Icon from "../components/Icon";
 import { EmptyState, ErrorState, Spinner } from "../components/Loader";
 import { Button, Card, MonthNav, Pill, StatusBadge, Table } from "../components/ui";
-import { CopyButton, EmployeeFormModal, PasswordModal, ReasonDialog, SalaryModal, ToggleActiveModal } from "../components/employees/EmployeeModals";
+import { CopyButton, EmployeeFormModal, PasswordModal, ReasonDialog, SalaryModal, SellPermissionModal, ToggleActiveModal } from "../components/employees/EmployeeModals";
 import { DayDetail, MonthCalendar, RecordModal, SelfieModal } from "../components/attendance/AttendanceParts";
 import { useToast } from "../context/contexts";
 import { clinicYearMonth, formatDate, formatDateTime, formatMinutes, formatMoney, monthLabel, shiftMonth } from "../utils/format";
@@ -223,8 +223,11 @@ export default function EmployeeDetail() {
             <Avatar name={e.name} size={76} className={e.isActive ? "" : "grayscale"} />
             <h1 className="mt-3 text-xl font-extrabold text-slate-900">{e.name}</h1>
             <p className="text-sm text-slate-500">{e.designation || "—"}</p>
-            <div className="mt-2 flex gap-2">
+            <div className="mt-2 flex flex-wrap justify-center gap-2">
               {e.isActive ? <Pill tone="emerald">Active</Pill> : <Pill tone="rose">Inactive</Pill>}
+              {e.canManageInventory ? <Pill tone="amber">Inv Manager</Pill> : e.canAccessInventory ? <Pill tone="amber">Inventory</Pill> : null}
+              {e.canSellInventory && <Pill tone="indigo">POS Seller</Pill>}
+              {e.canManageAppointments && <Pill tone="sky">Front Desk</Pill>}
               {e.today && e.isActive && <StatusBadge status={e.today.status} />}
             </div>
           </div>
@@ -255,6 +258,9 @@ export default function EmployeeDetail() {
             </Button>
             <Button size="sm" variant={e.isActive ? "secondary" : "success"} icon="power" className={e.isActive ? "text-rose-600" : ""} onClick={() => setModal("toggle")}>
               {e.isActive ? "Deactivate" : "Activate"}
+            </Button>
+            <Button size="sm" variant="secondary" icon="shield" className="col-span-2" onClick={() => setModal("sell")}>
+              Portal Permissions (Inventory / POS / Desk)
             </Button>
           </div>
         </Card>
@@ -297,6 +303,7 @@ export default function EmployeeDetail() {
       {modal === "salary" && <SalaryModal open employee={e} onClose={close} onSaved={() => onSaved()} />}
       {modal === "password" && <PasswordModal open employee={e} onClose={close} onSaved={onSaved} />}
       {modal === "toggle" && <ToggleActiveModal open employee={e} onClose={close} onSaved={onSaved} />}
+      {modal === "sell" && <SellPermissionModal open employee={e} onClose={close} onSaved={onSaved} />}
       {selfie && <SelfieModal open onClose={() => setSelfie(null)} record={selfie} name={e.name} />}
     </>
   );

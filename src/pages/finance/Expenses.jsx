@@ -1,0 +1,487 @@
+import { useEffect, useState } from "react";
+import { financeApi } from "../../api/services";
+import useAsync from "../../hooks/useAsync";
+import StatCard from "../../components/StatCard";
+import Icon from "../../components/Icon";
+import { EmptyState, ErrorState, Spinner } from "../../components/Loader";
+import {
+  Button,
+  Card,
+  Dialog,
+  Field,
+  FormError,
+  IconButton,
+  Input,
+  PageHeader,
+  Pill,
+  Select,
+  Table,
+  Textarea,
+} from "../../components/ui";
+import { useToast } from "../../context/contexts";
+import { clinicDateKey, formatDate, formatMoney } from "../../utils/format";
+import { exportCsvFile } from "../../utils/inventory";
+
+const LIMIT = 25;
+
+const PAY_METHOD_META = {
+  cash: { label: "Cash", tone: "emerald" },
+  upi: { label: "UPI", tone: "indigo" },
+  bank_transfer: { label: "Bank Transfer", tone: "sky" },
+  card: { label: "Card", tone: "amber" },
+};
+
+const DEFAULT_CATEGORIES = [
+  "Rent",
+  "Electricity & Utilities",
+  "Equipment & Maintenance",
+  "Lab & Doctor Fees",
+  "Marketing",
+  "Housekeeping",
+  "Stationery & Supplies",
+  "Staff Welfare",
+  "Miscellaneous",
+];
+
+function ExpenseModal({ expense, categories, onClose, onSaved }) {
+  const toast = useToast();
+  const isEdit = Boolean(expense);
+  const [title, setTitle] = useState(expense?.title || "");
+  const [category, setCategory] = useState(expense?.category || categories[0] || "Miscellaneous");
+  const [amount, setAmount] = useState(expense ? String(expense.amount) : "");
+  const [expenseDate, setExpenseDate] = useState(expense?.expenseDate || clinicDateKey());
+  const [paymentMethod, setPaymentMethod] = useState(expense?.paymentMethod || "cash");
+  const [paidTo, setPaidTo] = useState(expense?.paidTo || "");
+  const [referenceNumber, setReferenceNumber] = useState(expense?.referenceNumber || "");
+  const [notes, setNotes] = useState(expense?.notes || "");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setError("");
+    if (!title.trim()) {
+      setError("Expense title is required.");
+      return;
+    }
+    const amt = Number(amount);
+    if (!Number.isFinite(amt) || amt <= 0) {
+      setError("Amount must be greater than 0.");
+      return;
+    }
+    setSaving(true);
+    try {
+      const payload = {
+        title: title.trim(),
+        category,
+        amount: amt,
+        expenseDate,
+        paymentMethod,
+        paidTo: paidTo.trim() || undefined,
+        referenceNumber: referenceNumber.trim() || undefined,
+        notes: notes.trim() || undefined,
+      };
+      if (isEdit) {
+        await financeApi.updateExpense(expense.id, payload);
+        toast.success("Expense updated");
+      } else {
+        await financeApi.createExpense(payload);
+        toast.success("Expense recorded");
+      }
+      onSaved();
+      onClose();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Dialog
+      open
+      onClose={onClose}
+      title={isEdit ? `Edit Expense · ${expense.expenseNumber}` : "Record Clinic Expense"}
+      subtitle="Log rent, electricity, lab charges, equipment repair, or other operating costs"
+      icon="wallet"
+      maxWidth="max-w-lg"
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button type="submit" form="clinic-expense-form" icon="check" loading={saving}>
+            {isEdit ? "Update Expense" : "Save Expense"}
+          </Button>
+        </>
+      }
+    >
+      <form id="clinic-expense-form" onSubmit={handleSubmit} className="space-y-4">
+        <FormError message={error} />
+        <Field label="Expense Title" required>
+          <Input
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            placeholder="e.g. Clinic Rent - December, Electricity Bill"
+          />
+        </Field>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field label="Category" required>
+            <Select value={category} onChange={(e) => setCategory(e.target.value)}>
+              {categories.map((c) => (
+                <option key={c} value={c}>
+                  {c}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <Field label="Amount (₹)" required>
+            <Input
+              type="number"
+              min="0.01"
+              step="0.01"
+              value={amount}
+              onChange={(e) => setAmount(e.target.value)}
+              placeholder="0.00"
+            />
+          </Field>
+        </div>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field label="Expense Date" required>
+            <Input type="date" value={expenseDate} onChange={(e) => setExpenseDate(e.target.value)} />
+          </Field>
+          <Field label="Payment Method">
+            <Select value={paymentMethod} onChange={(e) => setPaymentMethod(e.target.value)}>
+              <option value="cash">Cash</option>
+              <option value="upi">UPI</option>
+              <option value="bank_transfer">Bank Transfer</option>
+              <option value="card">Card</option>
+            </Select>
+          </Field>
+        </div>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field label="Paid To / Vendor">
+            <Input value={paidTo} onChange={(e) => setPaidTo(e.target.value)} placeholder="Payee name" />
+          </Field>
+          <Field label="Bill / Ref #">
+            <Input value={referenceNumber} onChange={(e) => setReferenceNumber(e.target.value)} placeholder="Invoice or UTR" />
+          </Field>
+        </div>
+        <Field label="Notes">
+          <Textarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Optional details..." />
+        </Field>
+      </form>
+    </Dialog>
+  );
+}
+
+export default function Expenses() {
+  const toast = useToast();
+  const [q, setQ] = useState("");
+  const [search, setSearch] = useState("");
+  const [category, setCategory] = useState("");
+  const [paymentMethod, setPaymentMethod] = useState("all");
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
+  const [page, setPage] = useState(1);
+
+  const [modalExpense, setModalExpense] = useState(null); // null | {} (create) | expense (edit)
+  const [confirmDelete, setConfirmDelete] = useState(null);
+  const [deleting, setDeleting] = useState(false);
+
+  useEffect(() => {
+    const id = setTimeout(() => {
+      setSearch(q);
+      setPage(1);
+    }, 250);
+    return () => clearTimeout(id);
+  }, [q]);
+
+  const { data, loading, error, reload } = useAsync(
+    () =>
+      financeApi.listExpenses({
+        q: search || undefined,
+        category: category || undefined,
+        paymentMethod,
+        from: from || undefined,
+        to: to || undefined,
+        page,
+        limit: LIMIT,
+      }),
+    [search, category, paymentMethod, from, to, page],
+  );
+
+  const handleDelete = async () => {
+    if (!confirmDelete) return;
+    setDeleting(true);
+    try {
+      await financeApi.deleteExpense(confirmDelete.id);
+      toast.success(`Deleted ${confirmDelete.expenseNumber}`);
+      setConfirmDelete(null);
+      reload({ silent: true });
+    } catch (err) {
+      toast.error(err.message);
+    } finally {
+      setDeleting(false);
+    }
+  };
+
+  const exportCsv = () => {
+    const items = data?.items || [];
+    if (!items.length) return;
+    exportCsvFile(
+      `clinic-expenses-${clinicDateKey()}.csv`,
+      ["Expense #", "Date", "Title", "Category", "Paid To", "Payment Method", "Ref #", "Amount", "Recorded By", "Notes"],
+      items.map((e) => [
+        e.expenseNumber,
+        e.expenseDate,
+        e.title,
+        e.category,
+        e.paidTo || "",
+        e.paymentMethod,
+        e.referenceNumber || "",
+        e.amount,
+        e.recordedBy?.name || "",
+        e.notes || "",
+      ]),
+    );
+  };
+
+  const categories = data?.categories?.length ? data.categories : DEFAULT_CATEGORIES;
+  const items = data?.items || [];
+  const totalPages = Math.max(1, Math.ceil((data?.total || 0) / LIMIT));
+
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        eyebrow="Finance"
+        title="Clinic Expenses"
+        subtitle="Track clinic overheads such as rent, electricity, lab fees, equipment maintenance, and miscellaneous costs."
+        actions={
+          <div className="flex flex-wrap gap-2">
+            <Button variant="secondary" icon="download" onClick={exportCsv} disabled={!items.length}>
+              Export CSV
+            </Button>
+            <Button icon="plus" onClick={() => setModalExpense({})}>
+              Add Expense
+            </Button>
+          </div>
+        }
+      />
+
+      <div className="grid gap-4 sm:grid-cols-3">
+        <StatCard
+          label="Filtered Total Expenses"
+          value={data?.totalAmount ?? 0}
+          prefix="₹"
+          icon="wallet"
+          tone="rose"
+          hint={`${data?.total ?? 0} expense entries`}
+        />
+        <StatCard
+          label="Expense Categories"
+          value={categories.length}
+          icon="tag"
+          tone="indigo"
+          hint="Operating cost heads"
+        />
+        <StatCard
+          label="Page Entries"
+          value={items.length}
+          icon="fileText"
+          tone="slate"
+          hint={from || to ? `${from || "Start"} to ${to || "Today"}` : "All dates"}
+        />
+      </div>
+
+      <Card>
+        <div className="mb-4 flex flex-wrap items-center gap-2.5">
+          <div className="relative min-w-[220px] flex-1">
+            <Icon name="search" className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <Input
+              className="pl-9"
+              placeholder="Search title, payee, bill ref, #..."
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+            />
+          </div>
+          <Select
+            className="w-auto"
+            value={category}
+            onChange={(e) => {
+              setCategory(e.target.value);
+              setPage(1);
+            }}
+          >
+            <option value="">All Categories</option>
+            {categories.map((c) => (
+              <option key={c} value={c}>
+                {c}
+              </option>
+            ))}
+          </Select>
+          <Select
+            className="w-auto"
+            value={paymentMethod}
+            onChange={(e) => {
+              setPaymentMethod(e.target.value);
+              setPage(1);
+            }}
+          >
+            <option value="all">All Payment Methods</option>
+            <option value="cash">Cash</option>
+            <option value="upi">UPI</option>
+            <option value="bank_transfer">Bank Transfer</option>
+            <option value="card">Card</option>
+          </Select>
+          <Input
+            type="date"
+            title="From date"
+            className="w-auto"
+            value={from}
+            onChange={(e) => {
+              setFrom(e.target.value);
+              setPage(1);
+            }}
+          />
+          <Input
+            type="date"
+            title="To date"
+            className="w-auto"
+            value={to}
+            onChange={(e) => {
+              setTo(e.target.value);
+              setPage(1);
+            }}
+          />
+          {(q || category || paymentMethod !== "all" || from || to) && (
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => {
+                setQ("");
+                setSearch("");
+                setCategory("");
+                setPaymentMethod("all");
+                setFrom("");
+                setTo("");
+                setPage(1);
+              }}
+            >
+              Reset
+            </Button>
+          )}
+        </div>
+
+        {loading && !data ? (
+          <div className="flex justify-center py-12">
+            <Spinner />
+          </div>
+        ) : error ? (
+          <ErrorState message={error.message} onRetry={reload} />
+        ) : !items.length ? (
+          <EmptyState
+            icon="wallet"
+            title="No clinic expenses recorded"
+            body="Add rent, electricity bills, lab fees, or other clinic overheads to include them in your Profit & Loss statement."
+          />
+        ) : (
+          <>
+            <Table
+              head={[
+                "Expense #",
+                "Date",
+                "Title & Payee",
+                "Category",
+                "Method",
+                { label: "Amount", className: "text-right" },
+                "Recorded By",
+                { label: "Actions", className: "text-right" },
+              ]}
+            >
+              {items.map((exp) => {
+                const pm = PAY_METHOD_META[exp.paymentMethod] || { label: exp.paymentMethod, tone: "slate" };
+                return (
+                  <tr key={exp.id} className="hover:bg-slate-50/70">
+                    <td className="px-4 py-3 font-mono text-xs font-extrabold text-indigo-700">{exp.expenseNumber}</td>
+                    <td className="px-4 py-3 text-xs text-slate-600">{formatDate(exp.expenseDate)}</td>
+                    <td className="px-4 py-3">
+                      <p className="font-bold text-slate-800">{exp.title}</p>
+                      <p className="text-xs text-slate-400">
+                        {[exp.paidTo, exp.referenceNumber ? `Ref: ${exp.referenceNumber}` : null].filter(Boolean).join(" · ") || "—"}
+                      </p>
+                    </td>
+                    <td className="px-4 py-3">
+                      <Pill tone="indigo">{exp.category}</Pill>
+                    </td>
+                    <td className="px-4 py-3">
+                      <Pill tone={pm.tone}>{pm.label}</Pill>
+                    </td>
+                    <td className="px-4 py-3 text-right font-extrabold tabular-nums text-rose-700">
+                      {formatMoney(exp.amount)}
+                    </td>
+                    <td className="px-4 py-3 text-xs text-slate-500">{exp.recordedBy?.name || "—"}</td>
+                    <td className="px-4 py-3 text-right">
+                      <div className="inline-flex items-center gap-1">
+                        <IconButton icon="edit" title="Edit expense" onClick={() => setModalExpense(exp)} />
+                        <IconButton icon="trash" title="Delete expense" tone="rose" onClick={() => setConfirmDelete(exp)} />
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </Table>
+
+            <div className="mt-4 flex items-center justify-between text-xs text-slate-500">
+              <span>
+                Page {page} of {totalPages} · {data.total} item{data.total === 1 ? "" : "s"}
+              </span>
+              <div className="flex gap-2">
+                <Button size="sm" variant="secondary" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>
+                  Previous
+                </Button>
+                <Button size="sm" variant="secondary" disabled={page >= totalPages} onClick={() => setPage((p) => p + 1)}>
+                  Next
+                </Button>
+              </div>
+            </div>
+          </>
+        )}
+      </Card>
+
+      {modalExpense !== null && (
+        <ExpenseModal
+          expense={modalExpense.id ? modalExpense : null}
+          categories={categories}
+          onClose={() => setModalExpense(null)}
+          onSaved={() => reload({ silent: true })}
+        />
+      )}
+
+      {confirmDelete && (
+        <Dialog
+          open
+          onClose={() => setConfirmDelete(null)}
+          title="Delete Expense Entry"
+          subtitle={`Are you sure you want to delete ${confirmDelete.expenseNumber} (${confirmDelete.title})?`}
+          icon="trash"
+          maxWidth="max-w-md"
+          footer={
+            <>
+              <Button variant="secondary" onClick={() => setConfirmDelete(null)}>
+                Cancel
+              </Button>
+              <Button variant="danger" loading={deleting} onClick={handleDelete}>
+                Delete Expense
+              </Button>
+            </>
+          }
+        >
+          <p className="text-sm text-slate-600">
+            This removes <b>{formatMoney(confirmDelete.amount)}</b> from your clinic expenses and recalculates Profit & Loss totals.
+          </p>
+        </Dialog>
+      )}
+    </div>
+  );
+}

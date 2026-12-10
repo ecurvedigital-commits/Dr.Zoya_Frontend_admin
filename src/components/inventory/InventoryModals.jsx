@@ -411,7 +411,7 @@ export function ProductFormModal({ open, product, categories = [], locations = [
           <Field label="Purchase Price (₹) *" error={errors.purchasePrice}>
             <Input type="number" min="0" step="0.01" value={form.purchasePrice} onChange={set("purchasePrice")} invalid={!!errors.purchasePrice} />
           </Field>
-          <Field label="Selling Price (₹) *" error={errors.sellingPrice}>
+          <Field label="Selling Price / MRP (₹) *" error={errors.sellingPrice} hint="Tax-inclusive MRP">
             <Input type="number" min="0" step="0.01" value={form.sellingPrice} onChange={set("sellingPrice")} invalid={!!errors.sellingPrice} />
           </Field>
           <Field label="Tax (%)" error={errors.taxPercent}>

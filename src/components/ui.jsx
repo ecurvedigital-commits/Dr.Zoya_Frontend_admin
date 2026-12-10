@@ -67,11 +67,18 @@ export function Field({ label, error, hint, children, className = "" }) {
   );
 }
 
-const INPUT =
-  "w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-indigo-400 focus:ring-4 focus:ring-indigo-100 disabled:bg-slate-50 disabled:text-slate-400";
+const INPUT_BASE =
+  "rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-indigo-400 focus:ring-4 focus:ring-indigo-100 disabled:bg-slate-50 disabled:text-slate-400";
+
+function inputBase(className = "") {
+  const hasWidth = /(?:^|\s)(?:[a-z]+:)*w-(?:auto|full|fit|min|max|screen|\d+(?:\.\d+)?|\[[^\]]+\]|\d+\/\d+)(?=\s|$)/.test(
+    className,
+  );
+  return hasWidth ? INPUT_BASE : `w-full ${INPUT_BASE}`;
+}
 
 export function Input({ className = "", invalid, ...rest }) {
-  return <input {...rest} className={`${INPUT} ${invalid ? "border-rose-300 focus:border-rose-400 focus:ring-rose-100" : ""} ${className}`} />;
+  return <input {...rest} className={`${inputBase(className)} ${invalid ? "border-rose-300 focus:border-rose-400 focus:ring-rose-100" : ""} ${className}`} />;
 }
 
 export function PasswordInput({ className = "", ...rest }) {
@@ -93,14 +100,14 @@ export function PasswordInput({ className = "", ...rest }) {
 
 export function Select({ className = "", children, ...rest }) {
   return (
-    <select {...rest} className={`${INPUT} cursor-pointer pr-8 ${className}`}>
+    <select {...rest} className={`${inputBase(className)} cursor-pointer pr-8 ${className}`}>
       {children}
     </select>
   );
 }
 
 export function Textarea({ className = "", ...rest }) {
-  return <textarea rows={3} {...rest} className={`${INPUT} resize-none ${className}`} />;
+  return <textarea rows={3} {...rest} className={`${inputBase(className)} resize-none ${className}`} />;
 }
 
 export function Card({ title, subtitle, action, children, className = "", bodyClass = "p-5" }) {

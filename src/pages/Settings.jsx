@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import QRCode from "qrcode";
 import { settingsApi } from "../api/services";
 import useAsync from "../hooks/useAsync";
 import { ErrorState, Spinner } from "../components/Loader";
@@ -23,6 +24,10 @@ function toForm(s) {
     halfDayMinutes: String(s.halfDayMinutes ?? ""),
     payWeights: Object.fromEntries(WEIGHT_KEYS.map((k) => [k, String(s.payWeights?.[k] ?? "")])),
     employeeIdPrefix: s.employeeIdPrefix ?? "",
+    upiId: s.upiId ?? "",
+    upiMerchantName: s.upiMerchantName ?? s.clinicName ?? "",
+    allowEmployeeDiscount: Boolean(s.allowEmployeeDiscount),
+    maxEmployeeDiscountPercent: String(s.maxEmployeeDiscountPercent ?? 10),
   };
 }
 
@@ -47,6 +52,13 @@ function validate(f) {
   });
   if (f.employeeIdPrefix.length > 10) e.employeeIdPrefix = "Up to 10 characters";
   if (f.clinicName.trim().length < 2) e.clinicName = "Clinic name is required";
+  if (f.upiId.trim() && !/^[a-zA-Z0-9._-]{2,}@[a-zA-Z0-9.-]{2,}$/.test(f.upiId.trim())) {
+    e.upiId = "Enter valid UPI ID (e.g. clinic@okaxis)";
+  }
+  const disc = Number(f.maxEmployeeDiscountPercent);
+  if (f.maxEmployeeDiscountPercent === "" || Number.isNaN(disc) || disc < 0 || disc > 100) {
+    e.maxEmployeeDiscountPercent = "0 – 100";
+  }
   return e;
 }
 
@@ -57,6 +69,25 @@ export default function Settings() {
   const [errors, setErrors] = useState({});
   const [formError, setFormError] = useState(null);
   const [saving, setSaving] = useState(false);
+  const [qrPreview, setQrPreview] = useState("");
+
+  const previewUpiId = (draft?.upiId ?? data?.upiId ?? "").trim();
+  const previewMerchant = (draft?.upiMerchantName ?? data?.upiMerchantName ?? data?.clinicName ?? "Clinic").trim();
+  useEffect(() => {
+    if (!previewUpiId || !/^[a-zA-Z0-9._-]{2,}@[a-zA-Z0-9.-]{2,}$/.test(previewUpiId)) {
+      return;
+    }
+    let cancelled = false;
+    const uri = `upi://pay?${new URLSearchParams({ pa: previewUpiId, pn: previewMerchant, am: "100.00", cu: "INR", tn: "Sample Sale" }).toString()}`;
+    QRCode.toDataURL(uri, { width: 140, margin: 1 })
+      .then((url) => {
+        if (!cancelled) setQrPreview(url);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [previewUpiId, previewMerchant]);
 
   if (loading && !data) return <Spinner label="Loading settings…" />;
   if (error && !data) return <ErrorState message={error.message} onRetry={reload} />;
@@ -89,6 +120,10 @@ export default function Settings() {
         halfDayMinutes: Number(form.halfDayMinutes),
         payWeights: Object.fromEntries(WEIGHT_KEYS.map((k) => [k, Number(form.payWeights[k])])),
         employeeIdPrefix: form.employeeIdPrefix,
+        upiId: form.upiId.trim() || null,
+        upiMerchantName: form.upiMerchantName.trim() || null,
+        allowEmployeeDiscount: Boolean(form.allowEmployeeDiscount),
+        maxEmployeeDiscountPercent: Number(form.maxEmployeeDiscountPercent || 0),
       });
       setData(saved);
       setDraft(null);
@@ -190,6 +225,58 @@ export default function Settings() {
                 <Input type="number" min="0" max="1" step="0.05" value={form.payWeights[k]} onChange={setWeight(k)} invalid={!!errors[`payWeights.${k}`]} />
               </Field>
             ))}
+          </div>
+        </Card>
+
+        <Card title="Dynamic UPI QR &amp; Sale Discounts" subtitle="Configure clinic UPI QR for patient payments &amp; supervise employee sale discounts" className="lg:col-span-2">
+          <div className="grid gap-6 lg:grid-cols-[1fr_200px]">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Clinic UPI ID" error={errors.upiId} hint="Used to generate exact-amount dynamic UPI QR codes during sales">
+                <Input value={form.upiId} onChange={set("upiId")} placeholder="e.g. dnaclinic@okaxis" invalid={!!errors.upiId} />
+              </Field>
+              <Field label="UPI Merchant / Payee Name" error={errors.upiMerchantName}>
+                <Input value={form.upiMerchantName} onChange={set("upiMerchantName")} placeholder="DNA Skin & Dental Clinic" />
+              </Field>
+              <div className="flex items-center justify-between rounded-2xl border border-slate-200 bg-slate-50/70 px-4 py-3 sm:col-span-2">
+                <div>
+                  <p className="text-sm font-bold text-slate-800">Allow Employee Sale Discounts</p>
+                  <p className="text-xs text-slate-500">When disabled, assigned employees can only sell at fixed selling price.</p>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={form.allowEmployeeDiscount}
+                  onChange={(e) => setForm((f) => ({ ...f, allowEmployeeDiscount: e.target.checked }))}
+                  className="h-5 w-5 cursor-pointer rounded border-slate-300 text-indigo-600"
+                />
+              </div>
+              <Field
+                label="Max Employee Discount (%)"
+                error={errors.maxEmployeeDiscountPercent}
+                hint="Global ceiling for employee-applied discounts (can be further restricted per employee)"
+              >
+                <Input
+                  type="number"
+                  min="0"
+                  max="100"
+                  step="0.5"
+                  value={form.maxEmployeeDiscountPercent}
+                  onChange={set("maxEmployeeDiscountPercent")}
+                  disabled={!form.allowEmployeeDiscount}
+                  invalid={!!errors.maxEmployeeDiscountPercent}
+                />
+              </Field>
+            </div>
+            <div className="flex flex-col items-center justify-center rounded-2xl border border-slate-200 bg-slate-50 p-4 text-center">
+              {previewUpiId && qrPreview ? (
+                <>
+                  <img src={qrPreview} alt="Sample Dynamic UPI QR" className="h-32 w-32 rounded-xl bg-white p-1.5 shadow-sm" />
+                  <p className="mt-2 text-[11px] font-bold text-slate-700">Sample ₹100 QR</p>
+                  <p className="truncate max-w-full text-[10px] text-slate-400">{previewUpiId}</p>
+                </>
+              ) : (
+                <p className="text-xs text-slate-400">Enter a valid UPI ID to preview Dynamic QR</p>
+              )}
+            </div>
           </div>
         </Card>
       </div>

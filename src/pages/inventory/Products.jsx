@@ -201,6 +201,11 @@ export default function Products() {
                     <td className="px-4 py-3 text-right font-bold tabular-nums text-slate-800">{formatMoney(p.sellingPrice)}</td>
                     <td className="px-4 py-3 text-right">
                       <p className="font-extrabold tabular-nums text-slate-900">{p.currentStock} <span className="text-xs font-semibold text-slate-400">{p.unit}</span></p>
+                      {(p.quarantinedStock > 0 || p.expiredStock > 0) && (
+                        <p className="text-[10px] font-semibold text-amber-700">
+                          {p.sellableStock} sellable · {p.quarantinedStock > 0 ? `${p.quarantinedStock} quarantined` : `${p.expiredStock} expired`}
+                        </p>
+                      )}
                       <Pill tone={sm.tone}>{sm.label}</Pill>
                     </td>
                     <td className="px-4 py-3 text-xs text-slate-500">

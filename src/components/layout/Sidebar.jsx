@@ -12,8 +12,17 @@ const NAV = [
     section: "People",
     items: [
       { to: "/admin/employees", label: "Employees", icon: "users" },
+      { to: "/admin/staff-access", label: "Staff Access", icon: "shield" },
       { to: "/admin/attendance", label: "Attendance", icon: "calendarCheck" },
       { to: "/admin/payroll", label: "Payroll", icon: "wallet" },
+    ],
+  },
+  {
+    section: "Clinic & Patients",
+    items: [
+      { to: "/admin/patients", label: "Patients", icon: "users" },
+      { to: "/admin/appointments", label: "Appointments", icon: "calendar" },
+      { to: "/admin/consultations", label: "Consultations", icon: "clipboard" },
     ],
   },
   {
@@ -27,7 +36,15 @@ const NAV = [
       { to: "/admin/inventory/inward", label: "Stock Inward", icon: "download" },
       { to: "/admin/inventory/stock", label: "Stock & Movements", icon: "sliders" },
       { to: "/admin/inventory/batches", label: "Batches & Expiry", icon: "layers" },
+      { to: "/admin/inventory/sales", label: "Product Sales", icon: "rupee" },
       { to: "/admin/inventory/reports", label: "Inventory Reports", icon: "fileText" },
+    ],
+  },
+  {
+    section: "Finance",
+    items: [
+      { to: "/admin/finance/expenses", label: "Clinic Expenses", icon: "wallet" },
+      { to: "/admin/finance/pnl", label: "Profit & Loss", icon: "trending" },
     ],
   },
   {
@@ -49,12 +66,10 @@ function NavItem({ item, collapsed, index, onNavigate }) {
       title={collapsed ? item.label : undefined}
       style={{ animationDelay: `${0.05 + index * 0.05}s` }}
       className={({ isActive }) =>
-        `animate-slide-left group relative flex items-center gap-3 rounded-2xl px-3 py-2.5 text-sm font-semibold transition-all duration-300 ${
-          collapsed ? "justify-center" : ""
-        } ${
-          isActive
-            ? "bg-gradient-to-r from-indigo-500/90 to-violet-500/80 text-white shadow-lg shadow-indigo-900/50"
-            : "text-indigo-100/70 hover:bg-white/5 hover:text-white"
+        `animate-slide-left group relative flex items-center gap-3 rounded-2xl px-3 py-2.5 text-sm font-semibold transition-all duration-300 ${collapsed ? "justify-center" : ""
+        } ${isActive
+          ? "bg-gradient-to-r from-indigo-500/90 to-violet-500/80 text-white shadow-lg shadow-indigo-900/50"
+          : "text-indigo-100/70 hover:bg-white/5 hover:text-white"
         }`
       }
     >
@@ -79,15 +94,13 @@ export default function Sidebar({ collapsed, mobileOpen, onClose, onToggleCollap
     <>
       <div
         onClick={onClose}
-        className={`fixed inset-0 z-30 bg-slate-950/50 backdrop-blur-sm transition-opacity lg:hidden ${
-          mobileOpen ? "opacity-100" : "pointer-events-none opacity-0"
-        }`}
+        className={`fixed inset-0 z-30 bg-slate-950/50 backdrop-blur-sm transition-opacity lg:hidden ${mobileOpen ? "opacity-100" : "pointer-events-none opacity-0"
+          }`}
       />
 
       <aside
-        className={`fixed inset-y-0 left-0 z-40 flex flex-col overflow-hidden bg-[#0b0a1f] text-white transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] lg:static lg:translate-x-0 ${
-          mobileOpen ? "translate-x-0" : "-translate-x-full"
-        } ${collapsed ? "w-[88px]" : "w-[272px]"}`}
+        className={`fixed inset-y-0 left-0 z-40 flex flex-col overflow-hidden bg-[#0b0a1f] text-white transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] lg:static lg:translate-x-0 ${mobileOpen ? "translate-x-0" : "-translate-x-full"
+          } ${collapsed ? "w-[88px]" : "w-[272px]"}`}
       >
         <div className="pointer-events-none absolute -left-20 -top-20 h-64 w-64 rounded-full bg-indigo-600/30 blur-[90px]" />
         <div className="pointer-events-none absolute -bottom-24 -right-24 h-64 w-64 rounded-full bg-fuchsia-600/20 blur-[90px]" />
@@ -124,7 +137,7 @@ export default function Sidebar({ collapsed, mobileOpen, onClose, onToggleCollap
                 <div className="mx-auto mb-3 h-px w-8 bg-white/10" />
               )}
               <div className="space-y-1">
-                {group.items.map((item) => (
+                {(group.items || []).map((item) => (
                   <NavItem key={item.to} item={item} collapsed={collapsed} index={navIndex++} onNavigate={onClose} />
                 ))}
               </div>

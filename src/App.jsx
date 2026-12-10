@@ -6,6 +6,7 @@ import SetupAdmin from "./pages/SetupAdmin";
 import Login from "./pages/Login";
 import Dashboard from "./pages/Dashboard";
 import Employees from "./pages/Employees";
+import StaffAccess from "./pages/StaffAccess";
 import EmployeeDetail from "./pages/EmployeeDetail";
 import Attendance from "./pages/Attendance";
 import Payroll from "./pages/Payroll";
@@ -24,6 +25,13 @@ import StockInward from "./pages/inventory/StockInward";
 import StockManagement from "./pages/inventory/StockManagement";
 import BatchesExpiry from "./pages/inventory/BatchesExpiry";
 import InventoryReports from "./pages/inventory/InventoryReports";
+import ProductSales from "./pages/inventory/ProductSales";
+import Appointments from "./pages/finance/Appointments";
+import Consultations from "./pages/finance/Consultations";
+import Expenses from "./pages/finance/Expenses";
+import ProfitAndLoss from "./pages/finance/ProfitAndLoss";
+import Patients from "./pages/patients/Patients";
+import PatientDetail from "./pages/patients/PatientDetail";
 
 export default function App() {
   const { status } = useAuth();
@@ -33,8 +41,9 @@ export default function App() {
   if (status === "setup") {
     return (
       <Routes>
+        <Route path="/admin/setup" element={<SetupAdmin />} />
         <Route path="/setup" element={<SetupAdmin />} />
-        <Route path="*" element={<Navigate to="/setup" replace />} />
+        <Route path="*" element={<Navigate to="/admin/setup" replace />} />
       </Routes>
     );
   }
@@ -42,8 +51,9 @@ export default function App() {
   if (status === "guest") {
     return (
       <Routes>
+        <Route path="/admin/login" element={<Login />} />
         <Route path="/login" element={<Login />} />
-        <Route path="*" element={<Navigate to="/login" replace />} />
+        <Route path="*" element={<Navigate to="/admin/login" replace />} />
       </Routes>
     );
   }
@@ -53,6 +63,7 @@ export default function App() {
       <Route path="/admin" element={<AdminLayout />}>
         <Route index element={<Dashboard />} />
         <Route path="employees" element={<Employees />} />
+        <Route path="staff-access" element={<StaffAccess />} />
         <Route path="employees/:id" element={<EmployeeDetail />} />
         <Route path="attendance" element={<Attendance />} />
         <Route path="payroll" element={<Payroll />} />
@@ -73,7 +84,14 @@ export default function App() {
         <Route path="inventory/transfers" element={<StockManagement key="transfers" initialTab="transfers" />} />
         <Route path="inventory/batches" element={<BatchesExpiry key="batches" initialTab="batches" />} />
         <Route path="inventory/expiry" element={<BatchesExpiry key="expiry" initialTab="expiry" />} />
+        <Route path="inventory/sales" element={<ProductSales />} />
         <Route path="inventory/reports" element={<InventoryReports />} />
+        <Route path="patients" element={<Patients />} />
+        <Route path="patients/:id" element={<PatientDetail />} />
+        <Route path="appointments" element={<Appointments />} />
+        <Route path="consultations" element={<Consultations />} />
+        <Route path="finance/expenses" element={<Expenses />} />
+        <Route path="finance/pnl" element={<ProfitAndLoss />} />
       </Route>
       <Route path="*" element={<Navigate to="/admin" replace />} />
     </Routes>

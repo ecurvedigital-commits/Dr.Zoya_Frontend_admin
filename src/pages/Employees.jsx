@@ -6,7 +6,7 @@ import { Avatar } from "../components/Brand";
 import Icon from "../components/Icon";
 import { EmptyState, ErrorState, Spinner } from "../components/Loader";
 import { Button, Card, IconButton, Input, PageHeader, Pill, Select, StatusBadge, Table } from "../components/ui";
-import { CopyButton, EmployeeFormModal, PasswordModal, SalaryModal, ToggleActiveModal } from "../components/employees/EmployeeModals";
+import { CopyButton, EmployeeFormModal, PasswordModal, SalaryModal, SellPermissionModal, ToggleActiveModal } from "../components/employees/EmployeeModals";
 import { formatDate, formatMoney, formatTime } from "../utils/format";
 
 const LIMIT = 20;
@@ -157,10 +157,18 @@ export default function Employees() {
                       <span className="text-slate-300">—</span>
                     )}
                   </td>
-                  <td className="px-4 py-3">{e.isActive ? <Pill tone="emerald">Active</Pill> : <Pill tone="rose">Inactive</Pill>}</td>
+                  <td className="px-4 py-3">
+                    <div className="flex flex-wrap items-center gap-1">
+                      {e.isActive ? <Pill tone="emerald">Active</Pill> : <Pill tone="rose">Inactive</Pill>}
+                      {e.canManageInventory ? <Pill tone="amber">Inv Manager</Pill> : e.canAccessInventory ? <Pill tone="amber">Inventory</Pill> : null}
+                      {e.canSellInventory && <Pill tone="indigo">POS Seller</Pill>}
+                      {e.canManageAppointments && <Pill tone="sky">Front Desk</Pill>}
+                    </div>
+                  </td>
                   <td className="px-4 py-3">
                     <div className="flex justify-end gap-0.5">
                       <IconButton icon="eye" title="View details" tone="indigo" onClick={() => navigate(`/admin/employees/${e.id}`)} />
+                      <IconButton icon="shield" title="Assign Inventory, POS & Front Desk Permissions" tone={e.canAccessInventory || e.canManageInventory || e.canSellInventory || e.canManageAppointments ? "emerald" : "slate"} onClick={() => setModal({ type: "sell", employee: e })} />
                       <IconButton icon="edit" title="Edit" onClick={() => setModal({ type: "edit", employee: e })} />
                       <IconButton icon="rupee" title="Update salary" tone="emerald" onClick={() => setModal({ type: "salary", employee: e })} />
                       <IconButton icon="key" title="Change password" tone="amber" onClick={() => setModal({ type: "password", employee: e })} />
@@ -201,6 +209,7 @@ export default function Employees() {
       {modal?.type === "salary" && <SalaryModal open employee={modal.employee} onClose={close} onSaved={() => reload({ silent: true })} />}
       {modal?.type === "password" && <PasswordModal open employee={modal.employee} onClose={close} onSaved={replaceRow} />}
       {modal?.type === "toggle" && <ToggleActiveModal open employee={modal.employee} onClose={close} onSaved={replaceRow} />}
+      {modal?.type === "sell" && <SellPermissionModal open employee={modal.employee} onClose={close} onSaved={replaceRow} />}
     </>
   );
 }
