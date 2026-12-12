@@ -111,6 +111,7 @@ export const inventoryApi = {
   listLocations: () => api.get("/admin/inventory/locations"),
   createLocation: (body) => api.post("/admin/inventory/locations", body),
   updateLocation: (id, body) => api.patch(`/admin/inventory/locations/${id}`, body),
+  deleteLocation: (id) => api.delete(`/admin/inventory/locations/${id}`),
 
   // Suppliers
   listSuppliers: (params = {}) => api.get("/admin/inventory/suppliers", { params }),

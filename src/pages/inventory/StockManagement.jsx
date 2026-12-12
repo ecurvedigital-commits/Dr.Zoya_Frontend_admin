@@ -18,6 +18,7 @@ const TABS = [
 ];
 
 export default function StockManagement({ initialTab = "stock" }) {
+  const toast = useToast();
   const [tab, setTab] = useState(initialTab);
   const [q, setQ] = useState("");
   const [query, setQuery] = useState("");
@@ -26,6 +27,15 @@ export default function StockManagement({ initialTab = "stock" }) {
   const [page, setPage] = useState(1);
   const [actionModal, setActionModal] = useState(null); // { mode, product? }
   const [locModal, setLocModal] = useState(false);
+<<<<<<< Updated upstream
+=======
+  const [locationToDelete, setLocationToDelete] = useState(null);
+  const [deletingLocation, setDeletingLocation] = useState(false);
+  const [locationToToggle, setLocationToToggle] = useState(null);
+  const [togglingLocation, setTogglingLocation] = useState(false);
+  const [dscStatus, setDscStatus] = useState("open");
+  const [resolveDsc, setResolveDsc] = useState(null);
+>>>>>>> Stashed changes
 
   useEffect(() => {
     const id = window.setTimeout(() => {
@@ -70,6 +80,36 @@ export default function StockManagement({ initialTab = "stock" }) {
     reloadMeta();
     reloadStock({ silent: true });
     reloadTxns({ silent: true });
+  };
+
+  const deleteLocation = async () => {
+    if (!locationToDelete) return;
+    setDeletingLocation(true);
+    try {
+      await inventoryApi.deleteLocation(locationToDelete.id);
+      toast.success(`${locationToDelete.name} deleted`);
+      setLocationToDelete(null);
+      reloadMeta();
+    } catch (err) {
+      toast.error(err.message);
+    } finally {
+      setDeletingLocation(false);
+    }
+  };
+
+  const toggleLocation = async () => {
+    if (!locationToToggle) return;
+    setTogglingLocation(true);
+    try {
+      await inventoryApi.updateLocation(locationToToggle.id, { isActive: !locationToToggle.isActive });
+      toast.success(`${locationToToggle.name} ${locationToToggle.isActive ? "deactivated" : "activated"}`);
+      setLocationToToggle(null);
+      reloadMeta();
+    } catch (err) {
+      toast.error(err.message);
+    } finally {
+      setTogglingLocation(false);
+    }
   };
 
   const filteredTxns = (txnData?.items || []).filter((tx) => {
@@ -248,7 +288,7 @@ export default function StockManagement({ initialTab = "stock" }) {
 
       {tab === "locations" && (
         <Card title="Storage Locations & Clinic Rooms" subtitle="Enable multi-location stock tracking and inter-store transfers" bodyClass="p-0">
-          <Table head={["Name", "Code", "Type", { label: "SKUs", className: "text-right" }, { label: "Total Units", className: "text-right" }, "Status"]}>
+          <Table head={["Name", "Code", "Type", { label: "SKUs", className: "text-right" }, { label: "Total Units", className: "text-right" }, "Status", { label: "Actions", className: "text-right" }]}>
             {locations.map((l) => (
               <tr key={l.id}>
                 <td className="px-4 py-3 font-bold text-slate-800">
@@ -259,6 +299,14 @@ export default function StockManagement({ initialTab = "stock" }) {
                 <td className="px-4 py-3 text-right font-bold tabular-nums">{l.skuCount}</td>
                 <td className="px-4 py-3 text-right font-bold tabular-nums">{l.totalUnits}</td>
                 <td className="px-4 py-3"><Pill tone={l.isActive ? "emerald" : "rose"}>{l.isActive ? "Active" : "Inactive"}</Pill></td>
+                <td className="px-4 py-3 text-right">
+                  {!l.isDefault && (
+                    <>
+                      <IconButton icon="power" title={l.isActive ? "Deactivate location" : "Activate location"} tone={l.isActive ? "amber" : "emerald"} onClick={() => setLocationToToggle(l)} />
+                      <IconButton icon="trash" title="Delete location" tone="rose" onClick={() => setLocationToDelete(l)} />
+                    </>
+                  )}
+                </td>
               </tr>
             ))}
           </Table>
@@ -278,6 +326,50 @@ export default function StockManagement({ initialTab = "stock" }) {
       )}
 
       {locModal && <LocationFormModal open onClose={() => setLocModal(false)} onSaved={reloadAll} />}
+<<<<<<< Updated upstream
+=======
+      {locationToDelete && (
+        <Dialog
+          open
+          onClose={() => setLocationToDelete(null)}
+          title="Delete storage location?"
+          icon="trash"
+          footer={
+            <>
+              <Button variant="secondary" onClick={() => setLocationToDelete(null)}>Cancel</Button>
+              <Button variant="danger" loading={deletingLocation} onClick={deleteLocation}>Delete location</Button>
+            </>
+          }
+        >
+          <p className="text-sm text-slate-600">
+            Delete <b>{locationToDelete.name}</b>? If it has stock or inventory history, deletion will be blocked to preserve those records; you can deactivate it instead.
+          </p>
+        </Dialog>
+      )}
+      {locationToToggle && (
+        <Dialog
+          open
+          onClose={() => setLocationToToggle(null)}
+          title={`${locationToToggle.isActive ? "Deactivate" : "Activate"} location?`}
+          icon="power"
+          footer={
+            <>
+              <Button variant="secondary" onClick={() => setLocationToToggle(null)}>Cancel</Button>
+              <Button variant={locationToToggle.isActive ? "danger" : "success"} loading={togglingLocation} onClick={toggleLocation}>
+                {locationToToggle.isActive ? "Deactivate" : "Activate"}
+              </Button>
+            </>
+          }
+        >
+          <p className="text-sm text-slate-600">
+            {locationToToggle.isActive
+              ? <>Deactivate <b>{locationToToggle.name}</b>? Its stock history will stay saved, and it will no longer be available for new inventory activity.</>
+              : <>Activate <b>{locationToToggle.name}</b> again for new inventory activity?</>}
+          </p>
+        </Dialog>
+      )}
+      {resolveDsc && <ResolveDiscrepancyModal discrepancy={resolveDsc} onClose={() => setResolveDsc(null)} onSaved={reloadAll} />}
+>>>>>>> Stashed changes
     </>
   );
 }

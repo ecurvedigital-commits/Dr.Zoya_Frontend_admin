@@ -5,8 +5,14 @@ import { initials } from "../utils/format";
 export function Logo({ size = 44, animated = false }) {
   return (
     <div
+<<<<<<< Updated upstream
       className="relative grid shrink-0 place-items-center bg-gradient-to-br from-sky-400 via-indigo-500 to-violet-600 shadow-lg shadow-indigo-500/30 ring-1 ring-white/25"
       style={{ width: size, height: size, borderRadius: size * 0.3 }}
+=======
+      className={`relative grid shrink-0 place-items-center overflow-hidden bg-white shadow-md shadow-indigo-500/20 ring-1 ring-slate-200/80 ${animated ? "transition-transform duration-500" : ""
+        }`}
+      style={{ width: size, height: size, borderRadius: Math.round(size * 0.26) }}
+>>>>>>> Stashed changes
     >
       <span className="absolute inset-0 bg-gradient-to-b from-white/30 to-transparent" style={{ borderRadius: size * 0.3 }} />
       <svg
@@ -33,6 +39,7 @@ export function Logo({ size = 44, animated = false }) {
 
 export default function Brand({ dark = false, compact = false, size = 40 }) {
   return (
+<<<<<<< Updated upstream
     <div className="flex items-center gap-3" aria-label={`${CLINIC.name} ${CLINIC.portal}`}>
       <Logo size={size} />
       {!compact && (
@@ -50,6 +57,20 @@ export default function Brand({ dark = false, compact = false, size = 40 }) {
           </p>
         </div>
       )}
+=======
+    <div className="flex items-center gap-2.5" aria-label={`${CLINIC.name} ${CLINIC.portal}`}>
+      <div
+        className={`inline-flex items-center rounded-xl bg-white px-2.5 py-1.5 shadow-sm ${dark ? "ring-1 ring-white/20" : "ring-1 ring-slate-200/80"
+          }`}
+      >
+        <img
+          src={clinicLogo}
+          alt={CLINIC.name}
+          className={`${imgHeightCls} w-auto max-w-[185px] object-contain select-none`}
+          draggable={false}
+        />
+      </div>
+>>>>>>> Stashed changes
     </div>
   );
 }
@@ -57,9 +78,8 @@ export default function Brand({ dark = false, compact = false, size = 40 }) {
 export function Avatar({ name, size = 40, ring = true, className = "" }) {
   return (
     <div
-      className={`relative grid shrink-0 place-items-center overflow-hidden rounded-full bg-gradient-to-br from-sky-500 via-indigo-500 to-violet-500 font-bold text-white ${
-        ring ? "shadow-md shadow-indigo-500/20 ring-2 ring-white" : ""
-      } ${className}`}
+      className={`relative grid shrink-0 place-items-center overflow-hidden rounded-full bg-gradient-to-br from-sky-500 via-indigo-500 to-violet-500 font-bold text-white ${ring ? "shadow-md shadow-indigo-500/20 ring-2 ring-white" : ""
+        } ${className}`}
       style={{ width: size, height: size, fontSize: size * 0.36 }}
     >
       {initials(name)}
