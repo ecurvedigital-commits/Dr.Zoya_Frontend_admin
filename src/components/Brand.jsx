@@ -55,9 +55,8 @@ export default function Brand({ dark = false, compact = false, size = 40 }) {
 export function Avatar({ name, size = 40, ring = true, className = "" }) {
   return (
     <div
-      className={`relative grid shrink-0 place-items-center overflow-hidden rounded-full bg-gradient-to-br from-sky-500 via-indigo-500 to-violet-500 font-bold text-white ${
-        ring ? "shadow-md shadow-indigo-500/20 ring-2 ring-white" : ""
-      } ${className}`}
+      className={`relative grid shrink-0 place-items-center overflow-hidden rounded-full bg-gradient-to-br from-sky-500 via-indigo-500 to-violet-500 font-bold text-white ${ring ? "shadow-md shadow-indigo-500/20 ring-2 ring-white" : ""
+        } ${className}`}
       style={{ width: size, height: size, fontSize: size * 0.36 }}
     >
       {initials(name)}

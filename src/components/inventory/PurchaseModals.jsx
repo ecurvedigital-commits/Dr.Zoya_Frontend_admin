@@ -147,6 +147,9 @@ export function PurchaseOrderModal({ open, purchaseOrder = null, suppliers = [],
     >
       <div className="space-y-5">
         <FormError error={error} />
+        <div className="rounded-xl border border-indigo-100 bg-indigo-50/60 px-3.5 py-2.5 text-xs text-indigo-900">
+          Quantity and unit price must use the product stock unit. For tablets, order 1 strip of 10 as <b>10 tab</b> and enter the price per tab.
+        </div>
         <div className="grid gap-4 sm:grid-cols-4">
           <Field label="Supplier *" className="sm:col-span-2">
             <Select value={supplier} onChange={(e) => setSupplier(e.target.value)}>
@@ -177,6 +180,7 @@ export function PurchaseOrderModal({ open, purchaseOrder = null, suppliers = [],
             {items.map((it, idx) => {
               const q = Number(it.quantity || 0);
               const u = Number(it.unitPrice || 0);
+              const unit = prodMap.get(it.product)?.unit || "unit";
               const d = Number(it.discountPercent || 0);
               const tx = Number(it.taxPercent || 0);
               const taxable = Math.max(0, q * u * (1 - d / 100));
@@ -191,10 +195,10 @@ export function PurchaseOrderModal({ open, purchaseOrder = null, suppliers = [],
                       ))}
                     </Select>
                   </Field>
-                  <Field label={idx === 0 ? "Qty" : undefined} className="sm:col-span-2">
-                    <Input type="number" min="0.01" step="0.01" value={it.quantity} onChange={(e) => updateItem(idx, { quantity: e.target.value })} />
+                  <Field label={idx === 0 ? `Qty (${unit})` : undefined} className="sm:col-span-2">
+                    <Input type="number" min="0.01" step={["tab", "tabs", "tablet", "tablets", "cap", "caps", "capsule", "capsules"].includes(unit.trim().toLowerCase()) ? "1" : "0.01"} value={it.quantity} onChange={(e) => updateItem(idx, { quantity: e.target.value })} />
                   </Field>
-                  <Field label={idx === 0 ? "Unit Price" : undefined} className="sm:col-span-2">
+                  <Field label={idx === 0 ? `Unit Price (INR/${unit})` : undefined} className="sm:col-span-2">
                     <Input type="number" min="0" step="0.01" value={it.unitPrice} onChange={(e) => updateItem(idx, { unitPrice: e.target.value })} />
                   </Field>
                   <Field label={idx === 0 ? "Disc %" : undefined} className="sm:col-span-1">
