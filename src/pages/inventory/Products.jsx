@@ -21,7 +21,7 @@ export default function Products() {
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("");
   const [brand, setBrand] = useState("");
-  const [status, setStatus] = useState("all");
+  const [status, setStatus] = useState("active");
   const [stockStatus, setStockStatus] = useState(() => params.get("stockStatus") || "all");
   const [sort, setSort] = useState("name_asc");
   const [page, setPage] = useState(1);
@@ -64,12 +64,31 @@ export default function Products() {
   const locations = metaData?.locations || [];
   const totalPages = data ? Math.max(1, Math.ceil(data.total / data.limit)) : 1;
 
-  const confirmDelete = async (product) => {
+  const confirmDelete = async (product, permanent = false) => {
     setBusyDelete(true);
     try {
-      const res = await inventoryApi.deleteProduct(product.id);
-      toast.success(res.deactivated ? `${product.name} deactivated (stock/history preserved)` : `${product.name} deleted`);
+      const res = await inventoryApi.deleteProduct(product.id, permanent);
+      toast.success(
+        res.permanent
+          ? `${product.name} permanently deleted (sales & P&L history preserved)`
+          : res.deactivated
+            ? `${product.name} moved to Trash`
+            : `${product.name} deleted`,
+      );
       setModal(null);
+      reload({ silent: true });
+    } catch (err) {
+      toast.error(err.message);
+    } finally {
+      setBusyDelete(false);
+    }
+  };
+
+  const restoreProduct = async (product) => {
+    setBusyDelete(true);
+    try {
+      await inventoryApi.restoreProduct(product.id);
+      toast.success(`${product.name} restored to active catalog`);
       reload({ silent: true });
     } catch (err) {
       toast.error(err.message);
@@ -85,6 +104,16 @@ export default function Products() {
         subtitle="Manage clinic products, SKUs, pricing, stock thresholds & batch/expiry tracking"
         actions={
           <>
+            <Button
+              variant={status === "inactive" ? "danger" : "secondary"}
+              icon="trash"
+              onClick={() => {
+                setStatus((s) => (s === "inactive" ? "active" : "inactive"));
+                setPage(1);
+              }}
+            >
+              {status === "inactive" ? "Back to Active Products" : `Trash (${data?.archivedCount ?? 0})`}
+            </Button>
             <Link to="/admin/inventory/categories">
               <Button variant="secondary" icon="tag">Categories</Button>
             </Link>
@@ -129,9 +158,9 @@ export default function Products() {
             <option value="out_of_stock">Out of Stock</option>
           </Select>
           <Select value={status} onChange={(e) => { setStatus(e.target.value); setPage(1); }} className="w-auto">
-            <option value="all">All Status</option>
-            <option value="active">Active</option>
-            <option value="inactive">Inactive</option>
+            <option value="active">Active Products</option>
+            <option value="inactive">Trash / Archived ({data?.archivedCount ?? 0})</option>
+            <option value="all">All (incl. Trash)</option>
           </Select>
           <Select value={sort} onChange={(e) => { setSort(e.target.value); setPage(1); }} className="w-auto">
             <option value="name_asc">Name (A–Z)</option>
@@ -221,9 +250,24 @@ export default function Products() {
                     <td className="px-4 py-3">
                       <div className="flex justify-end gap-0.5">
                         <IconButton icon="eye" title="View details" tone="indigo" onClick={() => navigate(`/admin/inventory/products/${p.id}`)} />
-                        <IconButton icon="sliders" title="Adjust stock" tone="amber" onClick={() => setModal({ type: "adjust", product: p })} />
-                        <IconButton icon="edit" title="Edit product" onClick={() => setModal({ type: "edit", product: p })} />
-                        <IconButton icon="trash" title="Delete / Deactivate" tone="rose" onClick={() => setModal({ type: "delete", product: p })} />
+                        {!p.isActive ? (
+                          <>
+                            <IconButton icon="refresh" title="Restore to Active" tone="emerald" onClick={() => restoreProduct(p)} />
+                            <IconButton
+                              icon="trash"
+                              title={p.currentStock > 0 ? "Stock must be 0 to permanently delete" : "Permanent Delete"}
+                              tone="rose"
+                              disabled={p.currentStock > 0}
+                              onClick={() => setModal({ type: "permanentDelete", product: p })}
+                            />
+                          </>
+                        ) : (
+                          <>
+                            <IconButton icon="sliders" title="Adjust stock" tone="amber" onClick={() => setModal({ type: "adjust", product: p })} />
+                            <IconButton icon="edit" title="Edit product" onClick={() => setModal({ type: "edit", product: p })} />
+                            <IconButton icon="trash" title="Move to Trash / Delete" tone="rose" onClick={() => setModal({ type: "delete", product: p })} />
+                          </>
+                        )}
                       </div>
                     </td>
                   </tr>
@@ -269,18 +313,46 @@ export default function Products() {
         <Dialog
           open
           onClose={() => setModal(null)}
-          title="Delete or Deactivate Product?"
+          title="Move Product to Trash?"
           icon="trash"
           footer={
             <>
               <Button variant="secondary" onClick={() => setModal(null)}>Cancel</Button>
-              <Button variant="danger" loading={busyDelete} onClick={() => confirmDelete(modal.product)}>Confirm</Button>
+              <Button variant="danger" loading={busyDelete} onClick={() => confirmDelete(modal.product, false)}>
+                Move to Trash
+              </Button>
             </>
           }
         >
           <p className="text-sm text-slate-600">
-            If <b>{modal.product.name}</b> has stock or transaction/purchase history, it will be safely <b>deactivated</b> to preserve ledger integrity. Otherwise, it will be permanently deleted.
+            <b>{modal.product.name}</b> will be hidden from Active Products, Stock &amp; POS billing. If stock or history exists, it goes safely to <b>Trash</b> (you can restore it or permanently delete it once stock is 0).
           </p>
+        </Dialog>
+      )}
+
+      {modal?.type === "permanentDelete" && (
+        <Dialog
+          open
+          onClose={() => setModal(null)}
+          title="Permanently Delete Product?"
+          icon="trash"
+          footer={
+            <>
+              <Button variant="secondary" onClick={() => setModal(null)}>Cancel</Button>
+              <Button variant="danger" loading={busyDelete} onClick={() => confirmDelete(modal.product, true)}>
+                Delete Forever
+              </Button>
+            </>
+          }
+        >
+          <div className="space-y-2 text-sm text-slate-600">
+            <p>
+              Are you sure you want to permanently remove <b>{modal.product.name}</b> ({modal.product.productCode})?
+            </p>
+            <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+              Historical sales revenue, purchase totals, P&amp;L figures, and stock transaction logs are preserved safely under this product name.
+            </p>
+          </div>
         </Dialog>
       )}
     </>

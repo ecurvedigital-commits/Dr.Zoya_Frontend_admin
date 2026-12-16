@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ApiError, AUTH_EXPIRED_EVENT } from "../api/axios";
-import { accountApi, authApi, setupApi } from "../api/services";
+import { ApiError, AUTH_EXPIRED_EVENT, getActiveBranchId, setActiveBranchId } from "../api/axios";
+import { accountApi, authApi, branchesApi, setupApi } from "../api/services";
 import { clearToken, getToken, setToken } from "../api/token";
 import { AuthContext } from "./contexts";
 
@@ -12,11 +12,35 @@ export default function AuthProvider({ children }) {
   const [status, setStatus] = useState("loading");
   const [user, setUser] = useState(null);
   const [clinicName, setClinicName] = useState("DNA Skin & Dental Clinic");
+  const [branches, setBranches] = useState([]);
+  const [activeBranchId, setBranchState] = useState(() => getActiveBranchId());
   const [bootError, setBootError] = useState(null);
+
+  const selectBranch = useCallback((id) => {
+    const next = setActiveBranchId(id || "all");
+    setBranchState(next);
+  }, []);
+
+  const reloadBranches = useCallback(async () => {
+    try {
+      const res = await branchesApi.list({ status: "all" });
+      const items = res?.items || [];
+      setBranches(items);
+      const cur = getActiveBranchId();
+      if (cur && cur !== "all" && !items.some((b) => b.id === cur)) {
+        setActiveBranchId("all");
+        setBranchState("all");
+      }
+      return items;
+    } catch {
+      return [];
+    }
+  }, []);
 
   const toGuest = useCallback(() => {
     clearToken();
     setUser(null);
+    setBranches([]);
     setStatus("guest");
   }, []);
 
@@ -37,12 +61,13 @@ export default function AuthProvider({ children }) {
       if (me.role !== "admin") return toGuest();
       setUser(me);
       setStatus("authed");
+      await reloadBranches();
     } catch (err) {
       if (err.status === 401) return toGuest();
       setBootError(err);
       setStatus("guest");
     }
-  }, [toGuest]);
+  }, [toGuest, reloadBranches]);
 
   useEffect(() => {
     // State is only set after the first await inside boot(), so no cascading render.
@@ -78,16 +103,18 @@ export default function AuthProvider({ children }) {
     setToken(data.token, remember);
     setUser(data.user);
     setStatus("authed");
+    reloadBranches();
     return data.user;
-  }, []);
+  }, [reloadBranches]);
 
   const registerAdmin = useCallback(async (body) => {
     const data = await setupApi.registerAdmin(body);
     setToken(data.token, true);
     setUser(data.user);
     setStatus("authed");
+    reloadBranches();
     return data.user;
-  }, []);
+  }, [reloadBranches]);
 
   const logout = useCallback(async () => {
     try {
@@ -107,9 +134,29 @@ export default function AuthProvider({ children }) {
     [toGuest],
   );
 
+  const activeBranch = useMemo(
+    () => branches.find((b) => b.id === activeBranchId) || null,
+    [branches, activeBranchId],
+  );
+
   const value = useMemo(
-    () => ({ status, user, clinicName, bootError, login, logout, registerAdmin, changePassword, retry }),
-    [status, user, clinicName, bootError, login, logout, registerAdmin, changePassword, retry],
+    () => ({
+      status,
+      user,
+      clinicName,
+      branches,
+      activeBranchId,
+      activeBranch,
+      selectBranch,
+      reloadBranches,
+      bootError,
+      login,
+      logout,
+      registerAdmin,
+      changePassword,
+      retry,
+    }),
+    [status, user, clinicName, branches, activeBranchId, activeBranch, selectBranch, reloadBranches, bootError, login, logout, registerAdmin, changePassword, retry],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

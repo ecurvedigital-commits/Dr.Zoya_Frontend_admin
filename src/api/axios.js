@@ -5,6 +5,26 @@ import { clearToken, getToken } from "./token";
 /** Fired when the server rejects our token, so the app can log out. */
 export const AUTH_EXPIRED_EVENT = "dna-admin:auth-expired";
 
+const BRANCH_STORAGE_KEY = "dna.admin.branch";
+
+export function getActiveBranchId() {
+  try {
+    return localStorage.getItem(BRANCH_STORAGE_KEY) || "all";
+  } catch {
+    return "all";
+  }
+}
+
+export function setActiveBranchId(branchId) {
+  try {
+    const val = branchId || "all";
+    localStorage.setItem(BRANCH_STORAGE_KEY, val);
+    return val;
+  } catch {
+    return branchId || "all";
+  }
+}
+
 /** Normalised error thrown by every API call. */
 export class ApiError extends Error {
   constructor({ status = 0, code = "NETWORK_ERROR", message, details = null }) {
@@ -25,6 +45,10 @@ const api = axios.create({
 api.interceptors.request.use((config) => {
   const token = getToken();
   if (token) config.headers.Authorization = `Bearer ${token}`;
+  const branchId = getActiveBranchId();
+  if (branchId && branchId !== "all") {
+    config.headers["X-Branch-Id"] = branchId;
+  }
   return config;
 });
 

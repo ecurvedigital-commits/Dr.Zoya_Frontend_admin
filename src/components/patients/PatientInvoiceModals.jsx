@@ -65,7 +65,8 @@ export function AddPatientInvoiceModal({ patient, config, onClose, onSaved }) {
   const [invoiceDate, setInvoiceDate] = useState(() => clinicDateKey());
   const [department, setDepartment] = useState("Dental");
   const [doctorId, setDoctorId] = useState("");
-  const [discountPercent, setDiscountPercent] = useState("0");
+  const [discountType, setDiscountType] = useState("percent");
+  const [discountValue, setDiscountValue] = useState("0");
   const [notes, setNotes] = useState("");
   const [items, setItems] = useState([]);
 
@@ -123,8 +124,14 @@ export function AddPatientInvoiceModal({ patient, config, onClose, onSaved }) {
   };
 
   const subtotal = round2(items.reduce((s, it) => s + Number(it.quantity || 0) * Number(it.unitPrice || 0), 0));
-  const discPct = Math.min(maxDisc, Math.max(0, Number(discountPercent || 0)));
-  const discAmt = round2((subtotal * discPct) / 100);
+  const maxAllowedAmt = round2((subtotal * maxDisc) / 100);
+  const rawDiscVal = Math.max(0, Number(discountValue || 0));
+  const discAmt =
+    discountType === "amount"
+      ? round2(Math.min(subtotal, rawDiscVal))
+      : round2((subtotal * Math.min(100, rawDiscVal)) / 100);
+  const discPct =
+    subtotal > 0 ? round2((discAmt / subtotal) * 100) : discountType === "percent" ? Math.min(100, rawDiscVal) : 0;
   const grandTotal = round2(Math.max(0, subtotal - discAmt));
 
   const payAmtNum = round2(Math.max(0, Number(paymentAmount || 0)));
@@ -144,7 +151,9 @@ export function AddPatientInvoiceModal({ patient, config, onClose, onSaved }) {
   const submitInvoice = async (withPayment) => {
     setError("");
     if (items.length === 0) return setError("Add at least one procedure or billable item from the right panel.");
-    if (discPct > maxDisc + 0.001) return setError(`Discount cannot exceed ${maxDisc}%.`);
+    if (discAmt > maxAllowedAmt + 0.01) {
+      return setError(`Discount cannot exceed ${maxDisc}% (max ${formatMoney(maxAllowedAmt)}).`);
+    }
 
     if (withPayment) {
       if (payAmtNum <= 0) return setError("Enter a valid partial or full payment amount greater than ₹0.");
@@ -167,7 +176,10 @@ export function AddPatientInvoiceModal({ patient, config, onClose, onSaved }) {
           quantity: Number(it.quantity || 1),
           unitPrice: Number(it.unitPrice || 0),
         })),
+        discountType,
+        discountValue: rawDiscVal,
         discountPercent: discPct,
+        discountAmount: discAmt,
         notes: notes.trim() || undefined,
         collectNow: withPayment,
         ...(withPayment
@@ -288,16 +300,34 @@ export function AddPatientInvoiceModal({ patient, config, onClose, onSaved }) {
               ))}
             </Select>
           </Field>
-          <Field label={`Discount % ${maxDisc < 100 ? `(Max ${maxDisc}%)` : ""}`}>
-            <Input
-              type="number"
-              min="0"
-              max={maxDisc}
-              step="0.5"
-              disabled={maxDisc === 0}
-              value={discountPercent}
-              onChange={(e) => setDiscountPercent(e.target.value)}
-            />
+          <Field
+            label={`Discount ${maxDisc < 100 ? `(Max ${maxDisc}%)` : ""}`}
+            hint={discAmt > 0 ? `Saving ${formatMoney(discAmt)} (${discPct}%)` : undefined}
+          >
+            <div className="flex">
+              <input
+                type="number"
+                min="0"
+                max={discountType === "percent" ? maxDisc : subtotal || undefined}
+                step="any"
+                disabled={maxDisc === 0}
+                value={discountValue}
+                onChange={(e) => setDiscountValue(e.target.value)}
+                className="w-full min-w-0 rounded-l-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 outline-none focus:border-indigo-500 disabled:bg-slate-100"
+              />
+              <select
+                disabled={maxDisc === 0}
+                value={discountType}
+                onChange={(e) => {
+                  setDiscountType(e.target.value);
+                  setDiscountValue("0");
+                }}
+                className="cursor-pointer rounded-r-xl border border-l-0 border-slate-200 bg-slate-50 px-2.5 py-2 text-sm font-bold text-slate-700 outline-none focus:border-indigo-500 disabled:bg-slate-100"
+              >
+                <option value="percent">%</option>
+                <option value="amount">₹</option>
+              </select>
+            </div>
           </Field>
         </div>
 
@@ -311,7 +341,14 @@ export function AddPatientInvoiceModal({ patient, config, onClose, onSaved }) {
                     <span className="text-xs font-extrabold uppercase tracking-wider text-slate-500">
                       Items ({items.length})
                     </span>
-                    <span className="text-sm font-extrabold text-slate-900">Grand Total: {formatMoney(grandTotal)}</span>
+                    <div className="text-right">
+                      {discAmt > 0 && (
+                        <p className="text-[11px] font-semibold text-emerald-700">
+                          Subtotal {formatMoney(subtotal)} − Discount {formatMoney(discAmt)} ({discPct}%)
+                        </p>
+                      )}
+                      <span className="text-sm font-extrabold text-slate-900">Grand Total: {formatMoney(grandTotal)}</span>
+                    </div>
                   </div>
 
                   {items.length === 0 ? (

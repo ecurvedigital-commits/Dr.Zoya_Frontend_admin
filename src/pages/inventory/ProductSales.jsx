@@ -9,6 +9,9 @@ import { EmptyState, ErrorState, Spinner } from "../../components/Loader";
 import { Button, Card, Dialog, IconButton, Input, PageHeader, Pill, Select, Table } from "../../components/ui";
 import { formatDateTime, formatMoney } from "../../utils/format";
 import { exportCsvFile } from "../../utils/inventory";
+import { exportSaleReceiptPdf } from "../../utils/salePdf";
+import { printSaleReceipt } from "../../utils/salePrint";
+import PatientAutoSuggestInputs from "../../components/inventory/PatientAutoSuggestInputs";
 
 const LIMIT = 25;
 
@@ -16,10 +19,21 @@ const PAY_META = {
   upi_qr: { label: "UPI / QR", tone: "indigo" },
   cash: { label: "Cash", tone: "emerald" },
   card: { label: "Card", tone: "sky" },
+  split: { label: "Split Pay", tone: "amber" },
 };
 
-function SaleDetailModal({ sale, onClose }) {
+function SaleDetailModal({ sale, onClose, onCustomerSaved }) {
   const [qrUrl, setQrUrl] = useState("");
+  const [editingCustomer, setEditingCustomer] = useState(false);
+  const [cName, setCName] = useState(sale?.patientName || "");
+  const [cPhone, setCPhone] = useState(sale?.patientPhone || "");
+  const [cPatId, setCPatId] = useState(sale?.patientId || null);
+  const [cPatCode, setCPatCode] = useState(sale?.patientCode || null);
+  const [savingCust, setSavingCust] = useState(false);
+  const [custErr, setCustErr] = useState("");
+  const [downloadingPdf, setDownloadingPdf] = useState(false);
+  const [printingReceipt, setPrintingReceipt] = useState(false);
+
   useEffect(() => {
     if (!sale?.upiUri) return;
     let cancelled = false;
@@ -33,6 +47,28 @@ function SaleDetailModal({ sale, onClose }) {
 
   if (!sale) return null;
   const pm = PAY_META[sale.paymentMethod] || { label: sale.paymentMethod, tone: "slate" };
+  const split = sale.paymentSplit || {};
+  const qrPaidAmount = sale.paymentMethod === "split" ? Number(split.upi_qr || 0) : sale.grandTotal;
+
+  const saveCustomer = async (e) => {
+    e.preventDefault();
+    setSavingCust(true);
+    setCustErr("");
+    try {
+      const res = await inventoryApi.updateSaleCustomer(sale.id, {
+        patientId: cPatId || null,
+        patientCode: cPatCode || null,
+        patientName: cName.trim() || null,
+        patientPhone: cPhone.trim() || null,
+      });
+      onCustomerSaved?.(res.sale);
+      setEditingCustomer(false);
+    } catch (err) {
+      setCustErr(err.message || "Could not update patient details.");
+    } finally {
+      setSavingCust(false);
+    }
+  };
 
   return (
     <Dialog
@@ -42,20 +78,100 @@ function SaleDetailModal({ sale, onClose }) {
       subtitle={`Sold by ${sale.soldBy.name}${sale.soldBy.employeeId ? ` (${sale.soldBy.employeeId})` : ""} · ${formatDateTime(sale.soldAt)}`}
       icon="fileText"
       maxWidth="max-w-2xl"
-      footer={<Button onClick={onClose}>Close</Button>}
+      footer={
+        <>
+          <Button
+            variant="secondary"
+            icon="printer"
+            loading={printingReceipt}
+            onClick={async () => {
+              setPrintingReceipt(true);
+              try {
+                await printSaleReceipt(sale);
+              } finally {
+                setPrintingReceipt(false);
+              }
+            }}
+          >
+            Print Receipt
+          </Button>
+          <Button
+            variant="secondary"
+            icon="download"
+            loading={downloadingPdf}
+            onClick={async () => {
+              setDownloadingPdf(true);
+              try {
+                await exportSaleReceiptPdf(sale);
+              } finally {
+                setDownloadingPdf(false);
+              }
+            }}
+          >
+            Download PDF
+          </Button>
+          <Button onClick={onClose}>Close</Button>
+        </>
+      }
     >
       <div className="space-y-4">
         <div className="grid gap-3 rounded-2xl bg-slate-50 p-4 text-sm sm:grid-cols-3">
           <div>
-            <p className="text-[10px] font-bold uppercase text-slate-400">Patient</p>
-            <p className="font-bold text-slate-800">{sale.patientName || "Walk-in"}</p>
-            {sale.patientPhone && <p className="text-xs text-slate-500">{sale.patientPhone}</p>}
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-[10px] font-bold uppercase text-slate-400">Patient</p>
+              {!editingCustomer && (
+                <button
+                  type="button"
+                  onClick={() => setEditingCustomer(true)}
+                  className="cursor-pointer text-[11px] font-bold text-indigo-600 hover:underline"
+                >
+                  Edit
+                </button>
+              )}
+            </div>
+            {!editingCustomer ? (
+              <>
+                <p className="font-bold text-slate-800">{sale.patientName || "Walk-in"}</p>
+                {sale.patientPhone && <p className="text-xs text-slate-500">{sale.patientPhone}</p>}
+              </>
+            ) : (
+              <form onSubmit={saveCustomer} className="mt-1 space-y-1.5">
+                <PatientAutoSuggestInputs
+                  patientName={cName}
+                  patientPhone={cPhone}
+                  patientCode={cPatCode}
+                  fetchSuggestions={(term) => inventoryApi.salesPatients(term)}
+                  onChange={({ patientName: n, patientPhone: p, patientId: pid, patientCode: pcode }) => {
+                    setCName(n);
+                    setCPhone(p);
+                    setCPatId(pid);
+                    setCPatCode(pcode);
+                  }}
+                />
+                {custErr && <p className="text-[11px] text-rose-600">{custErr}</p>}
+                <div className="flex gap-1.5">
+                  <Button type="submit" size="sm" loading={savingCust}>Save</Button>
+                  <Button type="button" size="sm" variant="secondary" onClick={() => setEditingCustomer(false)}>Cancel</Button>
+                </div>
+              </form>
+            )}
           </div>
           <div>
             <p className="text-[10px] font-bold uppercase text-slate-400">Payment Method</p>
             <div className="mt-0.5 flex items-center gap-2">
               <Pill tone={pm.tone}>{pm.label}</Pill>
             </div>
+            {sale.paymentMethod === "split" && (
+              <p className="mt-1 text-xs text-slate-600">
+                {[
+                  Number(split.cash) > 0 && `Cash: ${formatMoney(split.cash)}`,
+                  Number(split.upi_qr) > 0 && `UPI: ${formatMoney(split.upi_qr)}`,
+                  Number(split.card) > 0 && `Card: ${formatMoney(split.card)}`,
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </p>
+            )}
             {sale.paymentReference && <p className="mt-1 font-mono text-xs text-slate-600">Ref: {sale.paymentReference}</p>}
           </div>
           <div>
@@ -85,7 +201,7 @@ function SaleDetailModal({ sale, onClose }) {
               <img src={qrUrl} alt="Dynamic UPI QR" className="h-24 w-24 rounded-xl bg-white p-1 shadow-sm" />
               <div className="text-xs text-slate-600">
                 <p className="font-bold text-indigo-800">Dynamic UPI QR Used</p>
-                <p className="mt-0.5">Exact amount: <b>{formatMoney(sale.grandTotal)}</b></p>
+                <p className="mt-0.5">Exact amount: <b>{formatMoney(qrPaidAmount)}</b></p>
               </div>
             </div>
           ) : (
@@ -238,6 +354,7 @@ export default function ProductSales() {
             <option value="upi_qr">UPI / QR</option>
             <option value="cash">Cash</option>
             <option value="card">Card</option>
+            <option value="split">Split Pay</option>
           </Select>
           <Input type="date" value={from} onChange={(e) => { setFrom(e.target.value); setPage(1); }} className="w-auto" title="From date" />
           <Input type="date" value={to} onChange={(e) => { setTo(e.target.value); setPage(1); }} className="w-auto" title="To date" />
@@ -272,16 +389,29 @@ export default function ProductSales() {
                       {s.soldBy.employeeId && <p className="font-mono text-xs text-slate-400">{s.soldBy.employeeId}</p>}
                     </td>
                     <td className="px-4 py-3 text-xs text-slate-700 max-w-xs">
-                      {s.items.slice(0, 2).map((i) => `${i.productName} × ${i.quantity}`).join(", ")}
-                      {s.items.length > 2 && <span className="text-slate-400"> +{s.items.length - 2} more</span>}
+                      {s.items.slice(0, 2).map((i) => (
+                        <div key={i.id}>
+                          <span className="font-semibold text-slate-800">{i.productName}</span> × {i.quantity}{" "}
+                          <span className="text-slate-400">({formatMoney(i.lineTotal)})</span>
+                        </div>
+                      ))}
+                      {s.items.length > 2 && <span className="text-slate-400">+{s.items.length - 2} more</span>}
                     </td>
                     <td className="px-4 py-3 text-xs text-slate-600">
                       <p className="font-semibold text-slate-800">{s.patientName || "Walk-in"}</p>
                       {s.patientPhone && <p className="text-slate-400">{s.patientPhone}</p>}
                     </td>
                     <td className="px-4 py-3">
-                      <Pill tone={pm.tone}>{pm.label}</Pill>
-                      {s.paymentReference && <p className="mt-1 font-mono text-[11px] text-slate-400">{s.paymentReference}</p>}
+                      {s.paymentMethod === "split" && s.paymentSplit ? (
+                        <div className="flex flex-wrap items-center gap-1">
+                          {Number(s.paymentSplit.cash) > 0 && <Pill tone="emerald">Cash {formatMoney(s.paymentSplit.cash)}</Pill>}
+                          {Number(s.paymentSplit.upi_qr) > 0 && <Pill tone="indigo">UPI {formatMoney(s.paymentSplit.upi_qr)}</Pill>}
+                          {Number(s.paymentSplit.card) > 0 && <Pill tone="sky">Card {formatMoney(s.paymentSplit.card)}</Pill>}
+                        </div>
+                      ) : (
+                        <Pill tone={pm.tone}>{pm.label} · {formatMoney(s.grandTotal)}</Pill>
+                      )}
+                      {s.paymentReference && <p className="mt-1 font-mono text-[11px] text-slate-400">Ref: {s.paymentReference}</p>}
                     </td>
                     <td className="px-4 py-3">
                       {s.discountAmount > 0 ? (
@@ -293,7 +423,11 @@ export default function ProductSales() {
                     <td className="px-4 py-3 text-right font-extrabold tabular-nums text-emerald-700">{formatMoney(s.grandTotal)}</td>
                     <td className="px-4 py-3 text-xs text-slate-400">{formatDateTime(s.soldAt)}</td>
                     <td className="px-4 py-3 text-right">
-                      <IconButton icon="eye" title="View receipt" tone="indigo" onClick={() => setSelectedSale(s)} />
+                      <div className="inline-flex items-center gap-0.5">
+                        <IconButton icon="printer" title="Print Receipt" tone="indigo" onClick={() => printSaleReceipt(s)} />
+                        <IconButton icon="download" title="Download PDF Receipt" tone="emerald" onClick={() => exportSaleReceiptPdf(s)} />
+                        <IconButton icon="eye" title="View / Edit Receipt" tone="slate" onClick={() => setSelectedSale(s)} />
+                      </div>
                     </td>
                   </tr>
                 );
@@ -311,7 +445,17 @@ export default function ProductSales() {
         )}
       </Card>
 
-      {selectedSale && <SaleDetailModal sale={selectedSale} onClose={() => setSelectedSale(null)} />}
+      {selectedSale && (
+        <SaleDetailModal
+          key={selectedSale.id}
+          sale={selectedSale}
+          onClose={() => setSelectedSale(null)}
+          onCustomerSaved={(updatedSale) => {
+            setSelectedSale(updatedSale);
+            reload({ silent: true });
+          }}
+        />
+      )}
     </>
   );
 }

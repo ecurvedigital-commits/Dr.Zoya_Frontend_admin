@@ -8,7 +8,7 @@ import Icon from "../components/Icon";
 import { EmptyState, ErrorState, Spinner } from "../components/Loader";
 import { Button, Card, IconButton, Input, PageHeader, Pill, Select, Table } from "../components/ui";
 import { StaffPermissionsModal } from "../components/employees/EmployeeModals";
-import { useToast } from "../context/contexts";
+import { useAuth, useToast } from "../context/contexts";
 
 function PermissionToggle({ enabled, loading, labelOn, labelOff, tone = "emerald", onClick }) {
   const activeCls =
@@ -41,6 +41,8 @@ function getInventoryLevel(emp) {
 
 export default function StaffAccess() {
   const toast = useToast();
+  const { branches = [] } = useAuth();
+  const activeBranches = branches.filter((b) => b.isActive !== false);
   const [q, setQ] = useState("");
   const [roleFilter, setRoleFilter] = useState("all");
   const [busyKey, setBusyKey] = useState("");
@@ -115,6 +117,36 @@ export default function StaffAccess() {
     setData((prev) =>
       prev ? { ...prev, items: prev.items.map((row) => (row.id === updated.id ? updated : row)) } : prev,
     );
+  };
+
+  const changeBranches = async (emp, branchIds) => {
+    if (!branchIds.length) return;
+    const key = `${emp.id}:branch`;
+    setBusyKey(key);
+    try {
+      const res = await employeesApi.update(emp.id, { branchIds });
+      replaceRow(res.employee);
+      const names = (res.employee?.branches || []).map((b) => b.name).join(", ") || res.employee?.branch?.name || "branch";
+      toast.success(`${emp.name} assigned to ${names}`);
+    } catch (err) {
+      toast.error(err.message);
+    } finally {
+      setBusyKey("");
+    }
+  };
+
+  const toggleEmployeeBranch = (emp, branchId) => {
+    const current = emp.branches?.length
+      ? emp.branches.map((b) => b.id)
+      : emp.branch?.id
+        ? [emp.branch.id]
+        : [];
+    const exists = current.includes(branchId);
+    if (exists && current.length <= 1) {
+      return toast.error("Employee must remain assigned to at least 1 branch.");
+    }
+    const next = exists ? current.filter((id) => id !== branchId) : [...current, branchId];
+    changeBranches(emp, next);
   };
 
   const mgrCount = employees.filter((e) => e.canManageInventory).length;
@@ -219,6 +251,7 @@ export default function StaffAccess() {
           <Table
             head={[
               "Employee",
+              "Clinic Branches",
               "Inventory",
               "Sell Products (POS)",
               "Appointments & Desk",
@@ -248,6 +281,35 @@ export default function StaffAccess() {
                         </p>
                       </div>
                     </Link>
+                  </td>
+                  <td className="px-4 py-3">
+                    <div className="flex flex-wrap items-center gap-1 max-w-[240px]">
+                      {activeBranches.map((b) => {
+                        const empIds = emp.branches?.length
+                          ? emp.branches.map((x) => x.id)
+                          : emp.branch?.id
+                            ? [emp.branch.id]
+                            : [];
+                        const active = empIds.includes(b.id);
+                        return (
+                          <button
+                            key={b.id}
+                            type="button"
+                            disabled={busyKey === `${emp.id}:branch`}
+                            onClick={() => toggleEmployeeBranch(emp, b.id)}
+                            title={active ? `Remove ${b.name}` : `Assign ${b.name}`}
+                            className={`cursor-pointer rounded-lg border px-2 py-0.5 text-[11px] font-bold transition disabled:opacity-50 ${
+                              active
+                                ? "border-indigo-300 bg-indigo-50 text-indigo-700 hover:bg-indigo-100"
+                                : "border-slate-200 bg-white text-slate-400 hover:border-slate-300 hover:text-slate-600"
+                            }`}
+                          >
+                            {active ? "✓ " : "+ "}
+                            {b.name}
+                          </button>
+                        );
+                      })}
+                    </div>
                   </td>
                   <td className="px-4 py-3">
                     <select

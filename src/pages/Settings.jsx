@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import QRCode from "qrcode";
 import { settingsApi } from "../api/services";
 import useAsync from "../hooks/useAsync";
@@ -228,7 +229,17 @@ export default function Settings() {
           </div>
         </Card>
 
-        <Card title="Dynamic UPI QR &amp; Sale Discounts" subtitle="Configure clinic UPI QR for patient payments &amp; supervise employee sale discounts" className="lg:col-span-2">
+        <Card
+          title="Dynamic UPI QR & Sale Discounts"
+          subtitle="Default clinic UPI QR for patient payments & employee sale discount limits"
+          className="lg:col-span-2"
+        >
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-indigo-100 bg-indigo-50/50 px-3.5 py-2 text-xs text-indigo-900">
+            <span>Need separate UPI IDs for Dehradun vs Muzaffarnagar? Configure per-branch UPI routing anytime.</span>
+            <Link to="/admin/branches" className="font-bold text-indigo-700 underline hover:text-indigo-900">
+              Manage Branches &amp; UPI →
+            </Link>
+          </div>
           <div className="grid gap-6 lg:grid-cols-[1fr_200px]">
             <div className="grid gap-4 sm:grid-cols-2">
               <Field label="Clinic UPI ID" error={errors.upiId} hint="Used to generate exact-amount dynamic UPI QR codes during sales">

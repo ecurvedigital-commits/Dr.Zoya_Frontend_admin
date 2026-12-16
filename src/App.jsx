@@ -11,6 +11,7 @@ import EmployeeDetail from "./pages/EmployeeDetail";
 import Attendance from "./pages/Attendance";
 import Payroll from "./pages/Payroll";
 import Settings from "./pages/Settings";
+import Branches from "./pages/Branches";
 import AuditLogs from "./pages/AuditLogs";
 import Account from "./pages/Account";
 import InventoryDashboard from "./pages/inventory/InventoryDashboard";
@@ -68,6 +69,7 @@ export default function App() {
         <Route path="attendance" element={<Attendance />} />
         <Route path="payroll" element={<Payroll />} />
         <Route path="settings" element={<Settings />} />
+        <Route path="branches" element={<Branches />} />
         <Route path="audit-logs" element={<AuditLogs />} />
         <Route path="account" element={<Account />} />
         <Route path="inventory" element={<InventoryDashboard />} />

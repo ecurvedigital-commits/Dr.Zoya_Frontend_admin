@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { inventoryApi } from "../../api/services";
 import { assetUrl } from "../../api/axios";
-import { useToast } from "../../context/contexts";
+import { useAuth, useToast } from "../../context/contexts";
 import { clinicDateKey, compact, fieldErrors, formatMoney } from "../../utils/format";
 import { PRODUCT_UNITS, newIdempotencyKey } from "../../utils/inventory";
 import { Button, Dialog, Field, FormError, Input, Select, Textarea } from "../ui";
@@ -35,6 +35,7 @@ export function CategoryFormModal({ open, category, categories = [], onClose, on
     try {
       const payload = {
         name: form.name.trim(),
+        ...(!isEdit && form.branchId ? { branchId: form.branchId } : {}),
         description: form.description.trim() || null,
         parent: form.parent || null,
         isActive: form.isActive,
@@ -242,8 +243,17 @@ export function SupplierFormModal({ open, supplier, onClose, onSaved }) {
 export function ProductFormModal({ open, product, categories = [], locations = [], onClose, onSaved }) {
   const isEdit = !!product;
   const toast = useToast();
+  const { branches = [], activeBranchId = "all" } = useAuth();
+  const activeBranches = branches.filter((b) => b.isActive !== false);
+  const defaultBranchId =
+    product?.branch?.id ||
+    (activeBranchId !== "all" ? activeBranchId : "") ||
+    activeBranches.find((b) => b.isDefault)?.id ||
+    activeBranches[0]?.id ||
+    "";
   const [form, setForm] = useState({
     name: product?.name || "",
+    branchId: defaultBranchId,
     productCode: product?.productCode || "",
     sku: product?.sku || "",
     barcode: product?.barcode || "",
@@ -308,6 +318,7 @@ export function ProductFormModal({ open, product, categories = [], locations = [
     try {
       const payload = {
         name: form.name.trim(),
+        ...(!isEdit && form.branchId ? { branchId: form.branchId } : {}),
         ...(form.productCode.trim() ? { productCode: form.productCode.trim().toUpperCase() } : {}),
         sku: form.sku.trim() || null,
         barcode: form.barcode.trim() || null,
@@ -372,9 +383,18 @@ export function ProductFormModal({ open, product, categories = [], locations = [
         <FormError error={error} />
 
         <div className="grid gap-4 sm:grid-cols-3">
-          <Field label="Product Name *" error={errors.name} className="sm:col-span-2">
+          <Field label="Product Name *" error={errors.name} className={isEdit || activeBranches.length <= 1 ? "sm:col-span-2" : ""}>
             <Input value={form.name} onChange={set("name")} placeholder="e.g. Hyaluronic Acid Serum 30ml" invalid={!!errors.name} autoFocus />
           </Field>
+          {!isEdit && activeBranches.length > 1 && (
+            <Field label="Clinic Branch *" error={errors.branchId}>
+              <Select value={form.branchId} onChange={set("branchId")}>
+                {activeBranches.map((b) => (
+                  <option key={b.id} value={b.id}>{b.name}</option>
+                ))}
+              </Select>
+            </Field>
+          )}
           <Field label="Product Code" error={errors.productCode}>
             <Input value={form.productCode} onChange={set("productCode")} placeholder="Auto-generate" invalid={!!errors.productCode} />
           </Field>

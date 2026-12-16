@@ -78,6 +78,13 @@ export const settingsApi = {
   update: (body) => api.put("/admin/settings", body),
 };
 
+export const branchesApi = {
+  list: (params = {}) => api.get("/admin/branches", { params }),
+  create: (body) => api.post("/admin/branches", body),
+  update: (id, body) => api.patch(`/admin/branches/${id}`, body),
+  remove: (id) => api.delete(`/admin/branches/${id}`),
+};
+
 export const auditApi = {
   list: (params = {}) => api.get("/admin/audit-logs", { params }), // { items, page, limit, total }
 };
@@ -125,7 +132,9 @@ export const inventoryApi = {
   getProduct: (id) => api.get(`/admin/inventory/products/${id}`),
   createProduct: (data, imageFile) => api.post("/admin/inventory/products", toProductPayload(data, imageFile)),
   updateProduct: (id, data, imageFile) => api.patch(`/admin/inventory/products/${id}`, toProductPayload(data, imageFile)),
-  deleteProduct: (id) => api.delete(`/admin/inventory/products/${id}`),
+  restoreProduct: (id) => api.patch(`/admin/inventory/products/${id}/restore`),
+  deleteProduct: (id, permanent = false) =>
+    api.delete(`/admin/inventory/products/${id}`, { params: permanent ? { permanent: "true" } : undefined }),
 
   // Purchase Orders
   listPurchases: (params = {}) => api.get("/admin/inventory/purchases", { params }),
@@ -164,7 +173,9 @@ export const inventoryApi = {
 
   // Product Sales Ledger
   listSales: (params = {}) => api.get("/admin/inventory/sales", { params }),
+  salesPatients: (q = "") => api.get("/admin/inventory/sales/patients", { params: { q } }),
   getSale: (id) => api.get(`/admin/inventory/sales/${id}`),
+  updateSaleCustomer: (id, body) => api.patch(`/admin/inventory/sales/${id}/customer`, body),
 };
 
 // ---------- 5. Finance, Expenses, P&L & Appointments ----------

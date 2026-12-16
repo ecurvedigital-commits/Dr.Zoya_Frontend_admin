@@ -129,7 +129,15 @@ export default function Employees() {
                       <Avatar name={e.name} size={36} className={e.isActive ? "" : "grayscale"} />
                       <div className="min-w-0">
                         <p className="truncate font-bold text-slate-800 group-hover:text-indigo-600">{e.name}</p>
-                        <p className="truncate text-xs text-slate-400">{[e.designation, e.phone].filter(Boolean).join(" · ") || "—"}</p>
+                        <p className="truncate text-xs text-slate-400">
+                          {[
+                            e.branches?.length ? e.branches.map((b) => b.name).join(", ") : e.branch?.name,
+                            e.designation,
+                            e.phone,
+                          ]
+                            .filter(Boolean)
+                            .join(" · ") || "—"}
+                        </p>
                       </div>
                     </Link>
                   </td>

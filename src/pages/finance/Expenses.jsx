@@ -18,7 +18,7 @@ import {
   Table,
   Textarea,
 } from "../../components/ui";
-import { useToast } from "../../context/contexts";
+import { useAuth, useToast } from "../../context/contexts";
 import { clinicDateKey, formatDate, formatMoney } from "../../utils/format";
 import { exportCsvFile } from "../../utils/inventory";
 
@@ -45,7 +45,16 @@ const DEFAULT_CATEGORIES = [
 
 function ExpenseModal({ expense, categories, onClose, onSaved }) {
   const toast = useToast();
+  const { branches = [], activeBranchId = "all" } = useAuth();
+  const activeBranches = branches.filter((b) => b.isActive !== false);
   const isEdit = Boolean(expense);
+  const [branchId, setBranchId] = useState(
+    expense?.branch?.id ||
+      (activeBranchId !== "all" ? activeBranchId : "") ||
+      activeBranches.find((b) => b.isDefault)?.id ||
+      activeBranches[0]?.id ||
+      "",
+  );
   const [title, setTitle] = useState(expense?.title || "");
   const [category, setCategory] = useState(expense?.category || categories[0] || "Miscellaneous");
   const [amount, setAmount] = useState(expense ? String(expense.amount) : "");
@@ -72,6 +81,7 @@ function ExpenseModal({ expense, categories, onClose, onSaved }) {
     setSaving(true);
     try {
       const payload = {
+        ...(!isEdit && branchId ? { branchId } : {}),
         title: title.trim(),
         category,
         amount: amt,
@@ -118,6 +128,15 @@ function ExpenseModal({ expense, categories, onClose, onSaved }) {
     >
       <form id="clinic-expense-form" onSubmit={handleSubmit} className="space-y-4">
         <FormError message={error} />
+        {!isEdit && activeBranches.length > 1 && (
+          <Field label="Clinic Branch" required>
+            <Select value={branchId} onChange={(e) => setBranchId(e.target.value)}>
+              {activeBranches.map((b) => (
+                <option key={b.id} value={b.id}>{b.name}</option>
+              ))}
+            </Select>
+          </Field>
+        )}
         <Field label="Expense Title" required>
           <Input
             value={title}

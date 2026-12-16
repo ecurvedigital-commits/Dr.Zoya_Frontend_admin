@@ -50,6 +50,7 @@ const NAV = [
   {
     section: "System",
     items: [
+      { to: "/admin/branches", label: "Branches & UPI", icon: "building" },
       { to: "/admin/settings", label: "Settings", icon: "settings" },
       { to: "/admin/audit-logs", label: "Audit Logs", icon: "history" },
       { to: "/admin/account", label: "My Account", icon: "shield" },

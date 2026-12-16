@@ -3,7 +3,7 @@ import { patientsApi } from "../../api/services";
 import { assetUrl } from "../../api/axios";
 import Icon from "../Icon";
 import { Button, Dialog, Field, FormError, IconButton, Input, Select, Textarea } from "../ui";
-import { useToast } from "../../context/contexts";
+import { useAuth, useToast } from "../../context/contexts";
 
 const BLOOD_GROUPS = ["A+", "A-", "B+", "B-", "O+", "O-", "AB+", "AB-", "Unknown"];
 const PATIENT_TYPES = ["New patient", "Returning", "VIP", "Corporate"];
@@ -29,6 +29,15 @@ export default function PatientFormModal({
 }) {
   const isEdit = Boolean(patient);
   const toast = useToast();
+  const { branches = [], activeBranchId = "all" } = useAuth();
+  const activeBranches = branches.filter((b) => b.isActive !== false);
+  const [branchId, setBranchId] = useState(
+    patient?.branch?.id ||
+      (activeBranchId !== "all" ? activeBranchId : "") ||
+      activeBranches.find((b) => b.isDefault)?.id ||
+      activeBranches[0]?.id ||
+      "",
+  );
 
   const [patientCode, setPatientCode] = useState(patient?.patientCode || nextPatientCode);
   const [firstName, setFirstName] = useState(patient?.firstName || "");
@@ -216,7 +225,7 @@ export default function PatientFormModal({
     setSaving(true);
     try {
       const payload = {
-        ...(isEdit ? {} : { patientCode: patientCode.trim().toUpperCase() || undefined }),
+        ...(isEdit ? {} : { patientCode: patientCode.trim().toUpperCase() || undefined, ...(branchId ? { branchId } : {}) }),
         firstName: firstName.trim(),
         middleName: middleName.trim() || undefined,
         lastName: lastName.trim() || undefined,
@@ -293,7 +302,23 @@ export default function PatientFormModal({
           <div className="space-y-4 lg:col-span-8">
             {/* BASIC DETAILS */}
             <div className="rounded-2xl border border-slate-200 bg-slate-50/40 p-4 space-y-3">
-              <p className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500">Basic Details</p>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500">Basic Details</p>
+                {!isEdit && activeBranches.length > 1 && (
+                  <label className="inline-flex items-center gap-2 text-xs font-bold text-slate-600">
+                    <span>Branch:</span>
+                    <select
+                      value={branchId}
+                      onChange={(e) => setBranchId(e.target.value)}
+                      className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-bold text-indigo-700"
+                    >
+                      {activeBranches.map((b) => (
+                        <option key={b.id} value={b.id}>{b.name}</option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+              </div>
               <div className="grid gap-3 sm:grid-cols-4">
                 <Field label="Patient Id" required>
                   <Input

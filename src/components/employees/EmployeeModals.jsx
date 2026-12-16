@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { employeesApi } from "../../api/services";
-import { useToast } from "../../context/contexts";
+import { useAuth, useToast } from "../../context/contexts";
 import { clinicDateKey, clinicYearMonth, compact, fieldErrors, formatMoney, pad, randomPassword } from "../../utils/format";
 import { Button, Dialog, Field, FormError, Input, PasswordInput, Select, Textarea } from "../ui";
 import Icon from "../Icon";
@@ -55,12 +55,30 @@ function CredentialsCard({ employee }) {
   );
 }
 
-const EMPTY = { name: "", employeeId: "", password: "", monthlySalary: "", joiningDate: "", designation: "", phone: "", email: "" };
+const EMPTY = { name: "", employeeId: "", password: "", monthlySalary: "", joiningDate: "", designation: "", phone: "", email: "", branchIds: [] };
 
 /** Create (employee = null) or edit an employee. */
 export function EmployeeFormModal({ open, employee, onClose, onSaved }) {
   const isEdit = !!employee;
   const toast = useToast();
+  const { branches = [], activeBranchId = "all" } = useAuth();
+  const activeBranches = branches.filter((b) => b.isActive !== false);
+  const defaultBranchId =
+    (activeBranchId !== "all" ? activeBranchId : "") ||
+    activeBranches.find((b) => b.isDefault)?.id ||
+    activeBranches[0]?.id ||
+    "";
+  const initialBranchIds = isEdit
+    ? employee.branches?.length
+      ? employee.branches.map((b) => b.id)
+      : employee.branch?.id
+        ? [employee.branch.id]
+        : defaultBranchId
+          ? [defaultBranchId]
+          : []
+    : defaultBranchId
+      ? [defaultBranchId]
+      : [];
   const [form, setForm] = useState(() =>
     isEdit
       ? {
@@ -70,8 +88,9 @@ export function EmployeeFormModal({ open, employee, onClose, onSaved }) {
         phone: employee.phone || "",
         email: employee.email || "",
         joiningDate: employee.joiningDate || "",
+        branchIds: initialBranchIds,
       }
-      : { ...EMPTY, joiningDate: clinicDateKey() },
+      : { ...EMPTY, joiningDate: clinicDateKey(), branchIds: initialBranchIds },
   );
   const [errors, setErrors] = useState({});
   const [error, setError] = useState(null);
@@ -79,11 +98,18 @@ export function EmployeeFormModal({ open, employee, onClose, onSaved }) {
   const [created, setCreated] = useState(null);
 
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
+  const toggleBranch = (id) =>
+    setForm((f) => {
+      const exists = f.branchIds.includes(id);
+      const next = exists ? f.branchIds.filter((x) => x !== id) : [...f.branchIds, id];
+      return { ...f, branchIds: next };
+    });
 
   const validate = () => {
     const e = {};
     const name = form.name.trim();
     if (name.length < 2 || name.length > 60) e.name = "Name must be 2-60 characters";
+    if (!form.branchIds.length) e.branchIds = "Select at least one clinic branch";
     if (!isEdit) {
       if (form.employeeId && !/^[A-Za-z0-9-]{3,20}$/.test(form.employeeId.trim())) e.employeeId = 'Employee ID must be 3-20 letters, digits or "-"';
       if (form.password && form.password.length < 6) e.password = "Password must be at least 6 characters";
@@ -109,6 +135,7 @@ export function EmployeeFormModal({ open, employee, onClose, onSaved }) {
           designation: form.designation.trim() || null,
           phone: form.phone.trim() || null,
           email: form.email.trim() || null,
+          ...(form.branchIds.length ? { branchIds: form.branchIds, branchId: form.branchIds[0] } : {}),
           ...(form.joiningDate ? { joiningDate: form.joiningDate } : {}),
         };
         const { employee: saved } = await employeesApi.update(employee.id, body);
@@ -125,7 +152,9 @@ export function EmployeeFormModal({ open, employee, onClose, onSaved }) {
           designation: form.designation.trim(),
           phone: form.phone.trim(),
           email: form.email.trim(),
+          branchId: form.branchIds[0],
         });
+        if (form.branchIds.length) body.branchIds = form.branchIds;
         const { employee: saved } = await employeesApi.create(body);
         toast.success(`${saved.name} added as ${saved.employeeId}`);
         setCreated(saved);
@@ -204,8 +233,51 @@ export function EmployeeFormModal({ open, employee, onClose, onSaved }) {
           <Field label="Phone" error={errors.phone}>
             <Input type="tel" value={form.phone} onChange={set("phone")} placeholder="98XXXXXXXX" />
           </Field>
-          <Field label="Email" error={errors.email} className={isEdit ? "" : "sm:col-span-2"}>
+          <Field label="Email" error={errors.email}>
             <Input type="email" value={form.email} onChange={set("email")} placeholder="optional" invalid={!!errors.email} />
+          </Field>
+          <Field
+            label="Assigned Clinic Branches *"
+            error={errors.branchIds}
+            hint="Select one or more branches. First selected is default primary branch."
+            className="sm:col-span-2"
+          >
+            <div className="flex flex-wrap gap-2 rounded-xl border border-slate-200 bg-slate-50/70 p-2.5">
+              {activeBranches.map((b, idx) => {
+                const checked = form.branchIds.includes(b.id);
+                const isPrimary = form.branchIds[0] === b.id;
+                return (
+                  <button
+                    key={b.id}
+                    type="button"
+                    onClick={() => toggleBranch(b.id)}
+                    className={`inline-flex cursor-pointer items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition ${
+                      checked
+                        ? "border-indigo-400 bg-indigo-50 text-indigo-800 shadow-xs"
+                        : "border-slate-200 bg-white text-slate-600 hover:border-slate-300"
+                    }`}
+                  >
+                    <span
+                      className={`grid h-4 w-4 place-items-center rounded text-[10px] font-black ${
+                        checked ? "bg-indigo-600 text-white" : "border border-slate-300 bg-white"
+                      }`}
+                    >
+                      {checked ? "✓" : ""}
+                    </span>
+                    <span>
+                      {b.name}
+                      {b.city ? ` (${b.city})` : ""}
+                    </span>
+                    {isPrimary && (
+                      <span className="rounded bg-indigo-600 px-1.5 py-0.5 text-[9px] font-bold uppercase text-white">
+                        Primary
+                      </span>
+                    )}
+                    {!isPrimary && idx >= 0 && null}
+                  </button>
+                );
+              })}
+            </div>
           </Field>
         </div>
       </form>
@@ -451,6 +523,15 @@ export function ReasonDialog({ open, onClose, title, description, confirmLabel =
 /** Assign or unassign inventory, product selling & front-desk appointment permissions + optional discount caps. */
 export function StaffPermissionsModal({ open = true, employee, onClose, onSaved }) {
   const toast = useToast();
+  const { branches = [] } = useAuth();
+  const activeBranches = branches.filter((b) => b.isActive !== false);
+  const [branchIds, setBranchIds] = useState(() =>
+    employee?.branches?.length
+      ? employee.branches.map((b) => b.id)
+      : employee?.branch?.id
+        ? [employee.branch.id]
+        : [],
+  );
   const [inventoryLevel, setInventoryLevel] = useState(
     employee?.canManageInventory ? "manager" : employee?.canAccessInventory ? "usage" : "off",
   );
@@ -472,8 +553,15 @@ export function StaffPermissionsModal({ open = true, employee, onClose, onSaved 
     return !Number.isNaN(n) && n >= 0 && n <= 100;
   };
 
+  const toggleBranchPerm = (id) => {
+    setBranchIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  };
+
   const submit = async (ev) => {
     ev.preventDefault();
+    if (!branchIds.length) {
+      return setError("Select at least one clinic branch.");
+    }
     if (!validPct(maxSaleDiscount) || !validPct(maxApptDiscount)) {
       return setError("Discount limits must be between 0 and 100.");
     }
@@ -481,6 +569,7 @@ export function StaffPermissionsModal({ open = true, employee, onClose, onSaved 
     setError(null);
     try {
       const { employee: saved } = await employeesApi.update(employee.id, {
+        branchIds,
         canAccessInventory: inventoryLevel === "usage" || inventoryLevel === "manager",
         canManageInventory: inventoryLevel === "manager",
         canSellInventory: canSell,
@@ -515,6 +604,38 @@ export function StaffPermissionsModal({ open = true, employee, onClose, onSaved 
     >
       <form id="sell-perm-form" onSubmit={submit} className="space-y-4" noValidate>
         <FormError error={error} />
+
+        {activeBranches.length > 0 && (
+          <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4 space-y-2">
+            <p className="text-xs font-extrabold uppercase tracking-wider text-slate-600">
+              Assigned Clinic Branches ({branchIds.length})
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {activeBranches.map((b) => {
+                const checked = branchIds.includes(b.id);
+                const isPrimary = branchIds[0] === b.id;
+                return (
+                  <button
+                    key={b.id}
+                    type="button"
+                    onClick={() => toggleBranchPerm(b.id)}
+                    className={`inline-flex cursor-pointer items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition ${
+                      checked
+                        ? "border-indigo-400 bg-indigo-50 text-indigo-800"
+                        : "border-slate-200 bg-white text-slate-600 hover:border-slate-300"
+                    }`}
+                  >
+                    <span>{checked ? "✓" : "+"}</span>
+                    <span>{b.name}</span>
+                    {isPrimary && (
+                      <span className="rounded bg-indigo-600 px-1 py-0.5 text-[9px] text-white">Primary</span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
 
         <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4 space-y-2">
           <Field
