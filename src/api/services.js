@@ -191,6 +191,8 @@ export const financeApi = {
 
   // Appointments & Consultations (Admin)
   listAppointments: (params = {}) => api.get("/admin/finance/appointments", { params }),
+  checkAppointmentConflicts: (id, params = {}) => api.get(`/admin/finance/appointments/${id}/conflicts`, { params }),
+  confirmAppointment: (id, body = {}) => api.post(`/admin/finance/appointments/${id}/confirm`, body),
   listConsultations: (params = {}) => api.get("/admin/finance/consultations", { params }),
   listServices: () => api.get("/admin/finance/services"),
   createService: (body) => api.post("/admin/finance/services", body),

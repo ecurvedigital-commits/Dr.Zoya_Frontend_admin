@@ -38,12 +38,206 @@ const APPOINTMENT_TYPES = [
 const DURATIONS = [10, 15, 20, 30, 45, 60, 90, 120];
 
 const STATUS_META = {
+  pending_confirmation: { label: "Pending Confirm", tone: "amber" },
   scheduled: { label: "Scheduled", tone: "indigo" },
   checked_in: { label: "Checked In", tone: "amber" },
   completed: { label: "Completed", tone: "emerald" },
   cancelled: { label: "Cancelled", tone: "rose" },
   no_show: { label: "No Show", tone: "slate" },
 };
+
+function ConfirmSlotModal({ appointment, doctors = [], onClose, onSaved }) {
+  const toast = useToast();
+  const [appointmentDate, setAppointmentDate] = useState(appointment.appointmentDate || clinicDateKey());
+  const [appointmentTime, setAppointmentTime] = useState(appointment.appointmentTime || "10:30");
+  const [durationMinutes, setDurationMinutes] = useState(String(appointment.durationMinutes || 30));
+  const [doctorId, setDoctorId] = useState(appointment.doctorId || "");
+  const [customDoctor, setCustomDoctor] = useState(!appointment.doctorId && appointment.doctorName ? appointment.doctorName : "");
+  const [notes, setNotes] = useState(appointment.notes || "");
+  const [forceDoubleBook, setForceDoubleBook] = useState(false);
+
+  const queryKey = `${appointmentDate}|${appointmentTime}|${durationMinutes}|${doctorId}`;
+  const [conflictResult, setConflictResult] = useState({ key: "", conflicts: [] });
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+
+  const checking = conflictResult.key !== queryKey;
+  const conflicts = conflictResult.conflicts;
+
+  useEffect(() => {
+    let cancelled = false;
+    const keySnapshot = `${appointmentDate}|${appointmentTime}|${durationMinutes}|${doctorId}`;
+    financeApi
+      .checkAppointmentConflicts(appointment.id, {
+        date: appointmentDate,
+        time: appointmentTime,
+        durationMinutes,
+        doctorId: doctorId || undefined,
+      })
+      .then((res) => {
+        if (cancelled) return;
+        setConflictResult({ key: keySnapshot, conflicts: res?.conflicts || [] });
+      })
+      .catch(() => {
+        if (!cancelled) setConflictResult({ key: keySnapshot, conflicts: [] });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [appointment.id, appointmentDate, appointmentTime, durationMinutes, doctorId]);
+
+  const handleConfirm = async (e) => {
+    e.preventDefault();
+    setError("");
+    if (conflicts.length > 0 && !forceDoubleBook) {
+      setError("Another appointment already occupies this time slot. Change the time above or tick Override to confirm anyway.");
+      return;
+    }
+    const chosenDoc = doctors.find((d) => d.id === doctorId);
+    const doctorName = customDoctor.trim() || chosenDoc?.name || undefined;
+    setSaving(true);
+    try {
+      const res = await financeApi.confirmAppointment(appointment.id, {
+        appointmentDate,
+        appointmentTime,
+        durationMinutes: Number(durationMinutes || 30),
+        doctorId: chosenDoc?.id || "",
+        doctorName,
+        notes: notes.trim() || undefined,
+        forceDoubleBook,
+      });
+      toast.success(`Slot confirmed (${res.appointment.appointmentNumber}) for ${res.appointment.patientName}`);
+      onSaved();
+      onClose();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Dialog
+      open
+      onClose={onClose}
+      title={`Confirm Website Slot · ${appointment.appointmentNumber}`}
+      subtitle={`${appointment.patientName}${appointment.patientPhone ? ` · ${appointment.patientPhone}` : ""}${appointment.branch?.name ? ` · ${appointment.branch.name}` : ""}`}
+      icon="calendar"
+      maxWidth="max-w-xl"
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button
+            type="submit"
+            form="admin-confirm-web-apt"
+            icon="check"
+            loading={saving}
+            disabled={checking || (conflicts.length > 0 && !forceDoubleBook)}
+          >
+            Confirm &amp; Schedule
+          </Button>
+        </>
+      }
+    >
+      <form id="admin-confirm-web-apt" onSubmit={handleConfirm} className="space-y-4">
+        <FormError message={error} />
+
+        <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs space-y-1">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="font-bold text-slate-800">{appointment.serviceName || appointment.appointmentType}</span>
+            {appointment.branch?.name && <Pill tone="indigo">{appointment.branch.name}</Pill>}
+          </div>
+          {appointment.patientEmail && <p className="text-slate-500">Email: {appointment.patientEmail}</p>}
+        </div>
+
+        <div className="grid gap-3 sm:grid-cols-3">
+          <Field label="Confirmed Date" required>
+            <Input type="date" value={appointmentDate} onChange={(e) => setAppointmentDate(e.target.value)} />
+          </Field>
+          <Field label="Confirmed Time" required>
+            <Input type="time" value={appointmentTime} onChange={(e) => setAppointmentTime(e.target.value)} />
+          </Field>
+          <Field label="Duration" required>
+            <Select value={durationMinutes} onChange={(e) => setDurationMinutes(e.target.value)}>
+              {DURATIONS.map((m) => (
+                <option key={m} value={String(m)}>
+                  {m} Min
+                </option>
+              ))}
+            </Select>
+          </Field>
+        </div>
+
+        <Field label="Assign Doctor / Dentist (optional)">
+          <div className="space-y-2">
+            <Select
+              value={doctorId}
+              onChange={(e) => {
+                setDoctorId(e.target.value);
+                if (e.target.value) setCustomDoctor("");
+              }}
+            >
+              <option value="">Any Available / Assign Later</option>
+              {doctors.map((d) => (
+                <option key={d.id} value={d.id}>
+                  {d.name} ({d.designation})
+                </option>
+              ))}
+            </Select>
+            {!doctorId && (
+              <Input
+                value={customDoctor}
+                onChange={(e) => setCustomDoctor(e.target.value)}
+                placeholder="Or enter doctor name"
+              />
+            )}
+          </div>
+        </Field>
+
+        {/* Live Slot Availability Check */}
+        {checking ? (
+          <div className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-500">
+            Checking clinic calendar for overlapping appointments...
+          </div>
+        ) : conflicts.length === 0 ? (
+          <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-xs font-semibold text-emerald-800 flex items-center gap-2">
+            <Icon name="check" className="h-4 w-4 text-emerald-600 shrink-0" />
+            <span>Slot is free on {formatDate(appointmentDate)} at {appointmentTime} — ready to confirm.</span>
+          </div>
+        ) : (
+          <div className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-800 space-y-2">
+            <p className="font-bold">
+              Slot Conflict Detected ({conflicts.length} existing booking{conflicts.length === 1 ? "" : "s"} overlap this time):
+            </p>
+            <ul className="space-y-1 pl-4 list-disc text-rose-700">
+              {conflicts.map((c) => (
+                <li key={c.id}>
+                  <span className="font-bold">{c.appointmentTime}</span> ({c.durationMinutes} min) · {c.patientName}{" "}
+                  <span className="font-mono text-[11px]">({c.appointmentNumber})</span>
+                  {c.doctorName ? ` · ${c.doctorName}` : ""}
+                </li>
+              ))}
+            </ul>
+            <label className="flex items-center gap-2 pt-1 font-semibold text-rose-900 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={forceDoubleBook}
+                onChange={(e) => setForceDoubleBook(e.target.checked)}
+              />
+              <span>Override conflict &amp; confirm double-booking anyway</span>
+            </label>
+          </div>
+        )}
+
+        <Field label="Notes">
+          <Textarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Front-desk confirmation note..." />
+        </Field>
+      </form>
+    </Dialog>
+  );
+}
 
 function AppointmentDetailModal({ appointment, onClose, onStartConsultation }) {
   if (!appointment) return null;
@@ -323,6 +517,7 @@ export default function Appointments() {
   const [page, setPage] = useState(1);
 
   const [detailApt, setDetailApt] = useState(null);
+  const [confirmApt, setConfirmApt] = useState(null);
   const [showBookModal, setShowBookModal] = useState(Boolean(urlPatientId || urlPatientName));
 
   useEffect(() => {
@@ -435,6 +630,33 @@ export default function Appointments() {
         />
       </div>
 
+      {(summary.pendingWebCount ?? 0) > 0 && statusFilter !== "pending_confirmation" && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50/90 px-4 py-3 text-sm">
+          <div className="flex items-center gap-2.5 text-amber-900">
+            <Icon name="calendar" className="h-5 w-5 text-amber-600 shrink-0" />
+            <div>
+              <p className="font-bold">
+                {summary.pendingWebCount} Website Booking Request{summary.pendingWebCount === 1 ? "" : "s"} Pending Slot Confirmation
+              </p>
+              <p className="text-xs text-amber-700">
+                Review requested date &amp; time against booked slots before confirming.
+              </p>
+            </div>
+          </div>
+          <Button
+            size="sm"
+            onClick={() => {
+              setStatusFilter("pending_confirmation");
+              setFrom("");
+              setTo("");
+              setPage(1);
+            }}
+          >
+            Review Pending Requests ({summary.pendingWebCount})
+          </Button>
+        </div>
+      )}
+
       <Card>
         <div className="mb-4 flex flex-wrap items-center gap-2.5">
           <div className="relative min-w-[220px] flex-1">
@@ -455,6 +677,7 @@ export default function Appointments() {
             }}
           >
             <option value="all">All Statuses</option>
+            <option value="pending_confirmation">Pending Website Confirm</option>
             <option value="scheduled">Scheduled</option>
             <option value="checked_in">Checked In</option>
             <option value="completed">Completed</option>
@@ -540,10 +763,14 @@ export default function Appointments() {
               {data.items.map((a) => (
                 <tr key={a.id} className="hover:bg-slate-50/70">
                   <td className="px-4 py-3">
-                    <p className="font-mono text-xs font-extrabold text-indigo-700">{a.appointmentNumber}</p>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <p className="font-mono text-xs font-extrabold text-indigo-700">{a.appointmentNumber}</p>
+                      {a.bookingSource === "website" && <Pill tone="sky">Website</Pill>}
+                    </div>
                     <p className="text-xs text-slate-600">
                       {formatDate(a.appointmentDate)} · {a.appointmentTime}
                     </p>
+                    {a.branch?.name && <p className="text-[11px] text-slate-400">{a.branch.name}</p>}
                   </td>
                   <td className="px-4 py-3">
                     <p className="font-bold text-slate-800">{a.patientName}</p>
@@ -564,22 +791,34 @@ export default function Appointments() {
                     )}
                   </td>
                   <td className="px-4 py-3">
-                    <Select
-                      className="w-36 text-xs py-1"
-                      value={a.status}
-                      onChange={(e) => handleStatusChange(a, e.target.value)}
-                    >
-                      <option value="scheduled">Scheduled</option>
-                      <option value="checked_in">Checked In</option>
-                      <option value="completed">Completed</option>
-                      <option value="cancelled">Cancelled</option>
-                      <option value="no_show">No Show</option>
-                    </Select>
+                    {a.status === "pending_confirmation" ? (
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <Pill tone="amber">Needs Confirm</Pill>
+                        <Button size="sm" icon="check" onClick={() => setConfirmApt(a)}>
+                          Confirm Slot
+                        </Button>
+                        <Button size="sm" variant="secondary" onClick={() => handleStatusChange(a, "cancelled")}>
+                          Reject
+                        </Button>
+                      </div>
+                    ) : (
+                      <Select
+                        className="w-36 text-xs py-1"
+                        value={a.status}
+                        onChange={(e) => handleStatusChange(a, e.target.value)}
+                      >
+                        <option value="scheduled">Scheduled</option>
+                        <option value="checked_in">Checked In</option>
+                        <option value="completed">Completed</option>
+                        <option value="cancelled">Cancelled</option>
+                        <option value="no_show">No Show</option>
+                      </Select>
+                    )}
                   </td>
                   <td className="px-4 py-3">
                     {a.linkedConsultation ? (
                       <Pill tone="emerald">Started</Pill>
-                    ) : a.status === "cancelled" ? (
+                    ) : a.status === "cancelled" || a.status === "pending_confirmation" ? (
                       <span className="text-xs text-slate-300">—</span>
                     ) : (
                       <Button size="sm" variant="secondary" icon="clipboard" onClick={() => startConsultation(a)}>
@@ -617,6 +856,14 @@ export default function Appointments() {
           appointment={detailApt}
           onClose={() => setDetailApt(null)}
           onStartConsultation={startConsultation}
+        />
+      )}
+      {confirmApt && (
+        <ConfirmSlotModal
+          appointment={confirmApt}
+          doctors={doctors}
+          onClose={() => setConfirmApt(null)}
+          onSaved={() => reload({ silent: true })}
         />
       )}
       {showBookModal && (
