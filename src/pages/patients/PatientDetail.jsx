@@ -530,7 +530,7 @@ export default function PatientDetail() {
                           <IconButton
                             icon="whatsapp"
                             tone="emerald"
-                            title="Send Invoice & PDF on WhatsApp"
+                            title="Send Invoice on WhatsApp"
                             onClick={() => setWaInvoice(invDoc)}
                           />
                           {isAdmin && (
@@ -647,7 +647,7 @@ export default function PatientDetail() {
                         icon="whatsapp"
                         onClick={() => setWaInvoice(invDoc)}
                       >
-                        WhatsApp (PDF)
+                        WhatsApp
                       </Button>
                       {isAdmin && invDoc.status === "active" && (
                         <IconButton icon="x" tone="rose" title="Cancel Invoice" onClick={() => handleCancelInvoice(invDoc)} />
@@ -1121,16 +1121,6 @@ export default function PatientDetail() {
             patient,
             invoice: waInvoice,
           })}
-          defaultFilename={`${waInvoice.invoiceNumber || "INVOICE"}-${patient.patientCode}.pdf`}
-          buildPdfBlob={() =>
-            exportPatientInvoicePdf({
-              clinicName: configData?.clinicName || "DNA Skin & Dental Clinic",
-              preparedBy: user?.name || "Administrator",
-              patient,
-              invoice: waInvoice,
-              returnBlob: true,
-            })
-          }
           onClose={() => setWaInvoice(null)}
         />
       )}

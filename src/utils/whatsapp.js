@@ -138,7 +138,7 @@ export function buildSaleWhatsAppMessage(sale, clinicFallbackName = "DNA Skin & 
     `*Subtotal (MRP):* ${waMoney(sale.subtotal)}${discountLine}\n` +
     `*Total Paid:* ${waMoney(sale.grandTotal)}\n` +
     `*Payment:* ${formatSalePaymentSummary(sale)}${refLine}\n\n` +
-    `Your official PDF receipt has been generated. Thank you for choosing *DNA Skin & Dental Clinic*!`
+    `Thank you for choosing *DNA Skin & Dental Clinic*!`
   );
 }
 
@@ -172,30 +172,7 @@ export function buildInvoiceWhatsAppMessage({
     `*Grand Total:* ${waMoney(invoice.grandTotal)}\n` +
     `*Total Paid:* ${waMoney(invoice.paidAmount)}\n` +
     `*Pending Due:* ${waMoney(invoice.balanceDue)}${latestPayLine}\n\n` +
-    `Your official invoice PDF receipt is ready. Reply here if you have any questions.\n\n` +
+    `Reply here if you have any clinic or billing questions.\n\n` +
     `Thank you,\n*DNA Skin & Dental Clinic*`
   );
-}
-
-export function triggerPdfDownload(blob, filename) {
-  if (!blob) return;
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = filename || "receipt.pdf";
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 4000);
-}
-
-export function canNativeSharePdfFile(filename = "receipt.pdf") {
-  try {
-    if (typeof navigator === "undefined" || typeof navigator.share !== "function") return false;
-    if (typeof navigator.canShare !== "function") return false;
-    const probe = new File([""], filename, { type: "application/pdf" });
-    return navigator.canShare({ files: [probe] });
-  } catch {
-    return false;
-  }
 }

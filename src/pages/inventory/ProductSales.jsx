@@ -118,7 +118,7 @@ function SaleDetailModal({ sale, onClose, onCustomerSaved, onWhatsApp }) {
             icon="whatsapp"
             onClick={() => onWhatsApp?.(sale)}
           >
-            WhatsApp (PDF)
+            WhatsApp
           </Button>
           <Button onClick={onClose}>Close</Button>
         </>
@@ -438,7 +438,7 @@ export default function ProductSales() {
                       <div className="inline-flex items-center gap-0.5">
                         <IconButton icon="printer" title="Print Receipt" tone="indigo" onClick={() => printSaleReceipt(s)} />
                         <IconButton icon="download" title="Download PDF Receipt" tone="emerald" onClick={() => exportSaleReceiptPdf(s, clinicName || "DNA Skin & Dental Clinic")} />
-                        <IconButton icon="whatsapp" title="Send via WhatsApp (PDF)" tone="emerald" onClick={() => setWaSale(s)} />
+                        <IconButton icon="whatsapp" title="Send via WhatsApp" tone="emerald" onClick={() => setWaSale(s)} />
                         <IconButton icon="eye" title="View / Edit Receipt" tone="slate" onClick={() => setSelectedSale(s)} />
                       </div>
                     </td>
@@ -477,8 +477,6 @@ export default function ProductSales() {
           subtitle={`${waSale.patientName || "Walk-in Customer"}${waSale.branch?.name ? ` · ${waSale.branch.name}` : ""}`}
           initialPhone={waSale.patientPhone || ""}
           initialMessage={buildSaleWhatsAppMessage(waSale, clinicName || "DNA Skin & Dental Clinic")}
-          defaultFilename={`${waSale.saleNumber || "receipt"}.pdf`}
-          buildPdfBlob={() => exportSaleReceiptPdf(waSale, clinicName || "DNA Skin & Dental Clinic", { returnBlob: true })}
           onClose={() => setWaSale(null)}
         />
       )}
