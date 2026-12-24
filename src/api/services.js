@@ -210,6 +210,7 @@ export const financeApi = {
   createAppointment: (body) => api.post("/appointments", body),
   collectAppointmentPayment: (id, body) => api.post(`/appointments/${id}/collect-payment`, body),
   updateAppointmentStatus: (id, body) => api.patch(`/appointments/${id}/status`, body),
+  logAppointmentWhatsApp: (id, body = {}) => api.post(`/appointments/${id}/whatsapp-log`, body),
   createConsultation: (body) => api.post("/consultations", body),
   updateConsultation: (id, body) => api.patch(`/consultations/${id}`, body),
   collectConsultationPayment: (id, body) => api.post(`/consultations/${id}/collect-payment`, body),

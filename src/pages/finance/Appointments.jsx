@@ -5,6 +5,8 @@ import useAsync from "../../hooks/useAsync";
 import StatCard from "../../components/StatCard";
 import Icon from "../../components/Icon";
 import PatientAutocomplete from "../../components/PatientAutocomplete";
+import WhatsAppAppointmentModal from "../../components/patients/WhatsAppAppointmentModal";
+import { normalizeWhatsAppPhone } from "../../utils/whatsapp";
 import { EmptyState, ErrorState, Spinner } from "../../components/Loader";
 import {
   Button,
@@ -239,7 +241,7 @@ function ConfirmSlotModal({ appointment, doctors = [], onClose, onSaved }) {
   );
 }
 
-function AppointmentDetailModal({ appointment, onClose, onStartConsultation }) {
+function AppointmentDetailModal({ appointment, onClose, onStartConsultation, onWhatsApp }) {
   if (!appointment) return null;
   const st = STATUS_META[appointment.status] || { label: appointment.status, tone: "slate" };
 
@@ -253,6 +255,18 @@ function AppointmentDetailModal({ appointment, onClose, onStartConsultation }) {
       maxWidth="max-w-xl"
       footer={
         <>
+          {appointment.status !== "pending_confirmation" && appointment.status !== "cancelled" && onWhatsApp && (
+            <Button
+              variant="success"
+              icon="whatsapp"
+              onClick={() => {
+                onClose();
+                onWhatsApp(appointment);
+              }}
+            >
+              WhatsApp
+            </Button>
+          )}
           {!appointment.linkedConsultation && appointment.status !== "cancelled" && (
             <Button
               variant="secondary"
@@ -518,6 +532,7 @@ export default function Appointments() {
 
   const [detailApt, setDetailApt] = useState(null);
   const [confirmApt, setConfirmApt] = useState(null);
+  const [whatsAppApt, setWhatsAppApt] = useState(null);
   const [showBookModal, setShowBookModal] = useState(Boolean(urlPatientId || urlPatientName));
 
   useEffect(() => {
@@ -766,6 +781,9 @@ export default function Appointments() {
                     <div className="flex flex-wrap items-center gap-1.5">
                       <p className="font-mono text-xs font-extrabold text-indigo-700">{a.appointmentNumber}</p>
                       {a.bookingSource === "website" && <Pill tone="sky">Website</Pill>}
+                      {a.whatsappSentCount > 0 && (
+                        <Pill tone="emerald">WA Sent{a.whatsappSentCount > 1 ? ` (${a.whatsappSentCount})` : ""}</Pill>
+                      )}
                     </div>
                     <p className="text-xs text-slate-600">
                       {formatDate(a.appointmentDate)} · {a.appointmentTime}
@@ -828,7 +846,21 @@ export default function Appointments() {
                   </td>
                   <td className="px-4 py-3 text-xs text-slate-500">{a.bookedBy?.name || "—"}</td>
                   <td className="px-4 py-3 text-right">
-                    <IconButton icon="eye" title="View appointment details" onClick={() => setDetailApt(a)} />
+                    <div className="inline-flex items-center justify-end gap-1">
+                      {a.status !== "pending_confirmation" && a.status !== "cancelled" && (
+                        <IconButton
+                          icon="whatsapp"
+                          tone={normalizeWhatsAppPhone(a.patientPhone) ? "emerald" : "slate"}
+                          title={
+                            normalizeWhatsAppPhone(a.patientPhone)
+                              ? "Send WhatsApp via WhatsApp Web"
+                              : "Patient phone missing or invalid"
+                          }
+                          onClick={() => setWhatsAppApt(a)}
+                        />
+                      )}
+                      <IconButton icon="eye" title="View appointment details" onClick={() => setDetailApt(a)} />
+                    </div>
                   </td>
                 </tr>
               ))}
@@ -856,6 +888,7 @@ export default function Appointments() {
           appointment={detailApt}
           onClose={() => setDetailApt(null)}
           onStartConsultation={startConsultation}
+          onWhatsApp={(apt) => setWhatsAppApt(apt)}
         />
       )}
       {confirmApt && (
@@ -864,6 +897,13 @@ export default function Appointments() {
           doctors={doctors}
           onClose={() => setConfirmApt(null)}
           onSaved={() => reload({ silent: true })}
+        />
+      )}
+      {whatsAppApt && (
+        <WhatsAppAppointmentModal
+          appointment={whatsAppApt}
+          onClose={() => setWhatsAppApt(null)}
+          onSent={() => reload({ silent: true })}
         />
       )}
       {showBookModal && (
