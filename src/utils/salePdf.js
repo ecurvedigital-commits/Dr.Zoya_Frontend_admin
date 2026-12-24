@@ -49,8 +49,8 @@ async function loadLogoDataUrl() {
   }
 }
 
-export async function exportSaleReceiptPdf(sale, clinicName = "DNA Skin & Dental Clinic") {
-  if (!sale) return;
+export async function exportSaleReceiptPdf(sale, clinicName = "DNA Skin & Dental Clinic", { returnBlob = false } = {}) {
+  if (!sale) return null;
   const [{ default: jsPDF }, { default: autoTable }] = await Promise.all([
     import("jspdf"),
     import("jspdf-autotable"),
@@ -209,5 +209,10 @@ export async function exportSaleReceiptPdf(sale, clinicName = "DNA Skin & Dental
     { align: "center" },
   );
 
-  doc.save(`${sale.saleNumber || "receipt"}.pdf`);
+  const filename = `${sale.saleNumber || "receipt"}.pdf`;
+  if (returnBlob) {
+    return { blob: doc.output("blob"), filename };
+  }
+  doc.save(filename);
+  return { filename };
 }

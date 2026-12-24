@@ -11,6 +11,8 @@ import { Button, Card, Dialog, Field, IconButton, Input, Pill, Select, Table, Te
 import { useAuth, useToast } from "../../context/contexts";
 import { clinicDateKey, formatDate, formatMoney } from "../../utils/format";
 import { exportPatientInvoicePdf, exportPatientRecordPdf, printPatientInvoiceReceipt } from "../../utils/inventoryPdf";
+import WhatsAppReceiptModal from "../../components/patients/WhatsAppReceiptModal";
+import { buildInvoiceWhatsAppMessage } from "../../utils/whatsapp";
 
 function formatAdminPaymentMethod(pm) {
   if (!pm) return "—";
@@ -54,6 +56,7 @@ export default function PatientDetail() {
   const [showAddInvoice, setShowAddInvoice] = useState(false);
   const [editInvoice, setEditInvoice] = useState(null);
   const [payModalInvoice, setPayModalInvoice] = useState(null);
+  const [waInvoice, setWaInvoice] = useState(null);
   const [deleteInvoiceTarget, setDeleteInvoiceTarget] = useState(null);
   const [deletingInvoice, setDeletingInvoice] = useState(false);
   const [pdfBusy, setPdfBusy] = useState(false);
@@ -524,6 +527,12 @@ export default function PatientDetail() {
                               })
                             }
                           />
+                          <IconButton
+                            icon="whatsapp"
+                            tone="emerald"
+                            title="Send Invoice & PDF on WhatsApp"
+                            onClick={() => setWaInvoice(invDoc)}
+                          />
                           {isAdmin && (
                             <IconButton
                               icon="trash"
@@ -631,6 +640,14 @@ export default function PatientDetail() {
                         }
                       >
                         Print
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="success"
+                        icon="whatsapp"
+                        onClick={() => setWaInvoice(invDoc)}
+                      >
+                        WhatsApp (PDF)
                       </Button>
                       {isAdmin && invDoc.status === "active" && (
                         <IconButton icon="x" tone="rose" title="Cancel Invoice" onClick={() => handleCancelInvoice(invDoc)} />
@@ -1091,6 +1108,30 @@ export default function PatientDetail() {
           config={configData}
           onClose={() => setPayModalInvoice(null)}
           onSaved={() => reload({ silent: true })}
+        />
+      )}
+
+      {waInvoice && (
+        <WhatsAppReceiptModal
+          title={`WhatsApp Invoice · ${waInvoice.invoiceNumber}`}
+          subtitle={`${patient.fullName} (${patient.patientCode})`}
+          initialPhone={patient.phone || ""}
+          initialMessage={buildInvoiceWhatsAppMessage({
+            clinicName: configData?.clinicName || "DNA Skin & Dental Clinic",
+            patient,
+            invoice: waInvoice,
+          })}
+          defaultFilename={`${waInvoice.invoiceNumber || "INVOICE"}-${patient.patientCode}.pdf`}
+          buildPdfBlob={() =>
+            exportPatientInvoicePdf({
+              clinicName: configData?.clinicName || "DNA Skin & Dental Clinic",
+              preparedBy: user?.name || "Administrator",
+              patient,
+              invoice: waInvoice,
+              returnBlob: true,
+            })
+          }
+          onClose={() => setWaInvoice(null)}
         />
       )}
 

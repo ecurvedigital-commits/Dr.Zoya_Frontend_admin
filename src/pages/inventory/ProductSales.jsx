@@ -12,6 +12,9 @@ import { exportCsvFile } from "../../utils/inventory";
 import { exportSaleReceiptPdf } from "../../utils/salePdf";
 import { printSaleReceipt } from "../../utils/salePrint";
 import PatientAutoSuggestInputs from "../../components/inventory/PatientAutoSuggestInputs";
+import WhatsAppReceiptModal from "../../components/patients/WhatsAppReceiptModal";
+import { buildSaleWhatsAppMessage } from "../../utils/whatsapp";
+import { useAuth } from "../../context/contexts";
 
 const LIMIT = 25;
 
@@ -22,7 +25,7 @@ const PAY_META = {
   split: { label: "Split Pay", tone: "amber" },
 };
 
-function SaleDetailModal({ sale, onClose, onCustomerSaved }) {
+function SaleDetailModal({ sale, onClose, onCustomerSaved, onWhatsApp }) {
   const [qrUrl, setQrUrl] = useState("");
   const [editingCustomer, setEditingCustomer] = useState(false);
   const [cName, setCName] = useState(sale?.patientName || "");
@@ -109,6 +112,13 @@ function SaleDetailModal({ sale, onClose, onCustomerSaved }) {
             }}
           >
             Download PDF
+          </Button>
+          <Button
+            variant="success"
+            icon="whatsapp"
+            onClick={() => onWhatsApp?.(sale)}
+          >
+            WhatsApp (PDF)
           </Button>
           <Button onClick={onClose}>Close</Button>
         </>
@@ -238,8 +248,10 @@ export default function ProductSales() {
   const [discountedOnly, setDiscountedOnly] = useState(false);
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
+  const { clinicName } = useAuth();
   const [page, setPage] = useState(1);
   const [selectedSale, setSelectedSale] = useState(null);
+  const [waSale, setWaSale] = useState(null);
 
   useEffect(() => {
     const id = window.setTimeout(() => {
@@ -425,7 +437,8 @@ export default function ProductSales() {
                     <td className="px-4 py-3 text-right">
                       <div className="inline-flex items-center gap-0.5">
                         <IconButton icon="printer" title="Print Receipt" tone="indigo" onClick={() => printSaleReceipt(s)} />
-                        <IconButton icon="download" title="Download PDF Receipt" tone="emerald" onClick={() => exportSaleReceiptPdf(s)} />
+                        <IconButton icon="download" title="Download PDF Receipt" tone="emerald" onClick={() => exportSaleReceiptPdf(s, clinicName || "DNA Skin & Dental Clinic")} />
+                        <IconButton icon="whatsapp" title="Send via WhatsApp (PDF)" tone="emerald" onClick={() => setWaSale(s)} />
                         <IconButton icon="eye" title="View / Edit Receipt" tone="slate" onClick={() => setSelectedSale(s)} />
                       </div>
                     </td>
@@ -450,10 +463,23 @@ export default function ProductSales() {
           key={selectedSale.id}
           sale={selectedSale}
           onClose={() => setSelectedSale(null)}
+          onWhatsApp={(s) => setWaSale(s)}
           onCustomerSaved={(updatedSale) => {
             setSelectedSale(updatedSale);
             reload({ silent: true });
           }}
+        />
+      )}
+
+      {waSale && (
+        <WhatsAppReceiptModal
+          title={`WhatsApp Sale Receipt · ${waSale.saleNumber}`}
+          subtitle={`${waSale.patientName || "Walk-in Customer"}${waSale.branch?.name ? ` · ${waSale.branch.name}` : ""}`}
+          initialPhone={waSale.patientPhone || ""}
+          initialMessage={buildSaleWhatsAppMessage(waSale, clinicName || "DNA Skin & Dental Clinic")}
+          defaultFilename={`${waSale.saleNumber || "receipt"}.pdf`}
+          buildPdfBlob={() => exportSaleReceiptPdf(waSale, clinicName || "DNA Skin & Dental Clinic", { returnBlob: true })}
+          onClose={() => setWaSale(null)}
         />
       )}
     </>
