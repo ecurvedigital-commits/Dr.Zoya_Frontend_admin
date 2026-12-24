@@ -23,7 +23,7 @@ import {
   Textarea,
 } from "../../components/ui";
 import { useAuth, useToast } from "../../context/contexts";
-import { clinicDateKey, formatDate, formatMoney } from "../../utils/format";
+import { clinicDateKey, formatDate, formatDateTime, formatMoney } from "../../utils/format";
 import { exportCsvFile } from "../../utils/inventory";
 
 const LIMIT = 25;
@@ -482,8 +482,20 @@ export default function Expenses() {
                 const pm = PAY_METHOD_META[exp.paymentMethod] || { label: exp.paymentMethod, tone: "slate" };
                 return (
                   <tr key={exp.id} className="hover:bg-slate-50/70">
-                    <td className="px-4 py-3 font-mono text-xs font-extrabold text-indigo-700">{exp.expenseNumber}</td>
-                    <td className="px-4 py-3 text-xs text-slate-600">{formatDate(exp.expenseDate)}</td>
+                    <td className="px-4 py-3 font-mono text-xs font-extrabold text-indigo-700">
+                      <p>{exp.expenseNumber}</p>
+                      {exp.sourceClaimNumber && (
+                        <p className="mt-0.5 text-[10px] font-bold text-sky-700">{exp.sourceClaimNumber}</p>
+                      )}
+                    </td>
+                    <td className="px-4 py-3 text-xs text-slate-600">
+                      <p className="font-semibold text-slate-800">Spent: {formatDate(exp.expenseDate)}</p>
+                      {exp.approvedAt && (
+                        <p className="mt-0.5 text-[11px] font-semibold text-emerald-700">
+                          Approved: {formatDateTime(exp.approvedAt)}
+                        </p>
+                      )}
+                    </td>
                     <td className="px-4 py-3">
                       <p className="font-bold text-slate-800">{exp.title}</p>
                       <p className="text-xs text-slate-400">
@@ -499,7 +511,12 @@ export default function Expenses() {
                     <td className="px-4 py-3 text-right font-extrabold tabular-nums text-rose-700">
                       {formatMoney(exp.amount)}
                     </td>
-                    <td className="px-4 py-3 text-xs text-slate-500">{exp.recordedBy?.name || "—"}</td>
+                    <td className="px-4 py-3 text-xs text-slate-500">
+                      <p>{exp.recordedBy?.name || "—"}</p>
+                      {exp.approvedByName && (
+                        <p className="mt-0.5 text-[11px] text-slate-400">Approved by {exp.approvedByName}</p>
+                      )}
+                    </td>
                     <td className="px-4 py-3 text-right">
                       <div className="inline-flex items-center gap-1">
                         <IconButton icon="edit" title="Edit expense" onClick={() => setModalExpense(exp)} />
@@ -615,17 +632,19 @@ const CLAIM_STATUS_META = {
   pending: { label: "Pending Review", tone: "amber" },
   approved_salary: { label: "Added to Salary", tone: "indigo" },
   paid_direct: { label: "Paid Directly", tone: "emerald" },
+  approved_clinic: { label: "Added to Clinic Expenses", tone: "sky" },
   rejected: { label: "Rejected", tone: "rose" },
 };
 
 function StaffClaimsSection({ data, loading, error, status, onStatusChange, onReload, onReview, onViewReceipt }) {
-  const counts = data?.counts || { pending: 0, approved_salary: 0, paid_direct: 0, rejected: 0, pendingAmount: 0 };
+  const counts = data?.counts || { pending: 0, approved_salary: 0, paid_direct: 0, approved_clinic: 0, rejected: 0, pendingAmount: 0 };
   const items = data?.items || [];
 
   return (
     <div className="space-y-5">
-      <div className="grid gap-4 sm:grid-cols-4">
-        <StatCard label="Pending Claims" value={counts.pending} icon="clock" tone={counts.pending > 0 ? "amber" : "slate"} hint={`Total ${formatMoney(counts.pendingAmount)}`} />
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+        <StatCard label="Pending Review" value={counts.pending} icon="clock" tone={counts.pending > 0 ? "amber" : "slate"} hint={`Total ${formatMoney(counts.pendingAmount)}`} />
+        <StatCard label="Clinic Expenses" value={counts.approved_clinic || 0} icon="building" tone="sky" hint="Paid via Clinic Money" />
         <StatCard label="Added to Salary" value={counts.approved_salary} icon="wallet" tone="indigo" />
         <StatCard label="Paid Directly" value={counts.paid_direct} icon="check" tone="emerald" />
         <StatCard label="Rejected" value={counts.rejected} icon="x" tone="rose" />
@@ -637,6 +656,7 @@ function StaffClaimsSection({ data, loading, error, status, onStatusChange, onRe
             {[
               ["all", "All Claims"],
               ["pending", `Pending (${counts.pending})`],
+              ["approved_clinic", "Clinic Expenses"],
               ["approved_salary", "Added to Salary"],
               ["paid_direct", "Paid Directly"],
               ["rejected", "Rejected"],
@@ -661,23 +681,30 @@ function StaffClaimsSection({ data, loading, error, status, onStatusChange, onRe
         ) : error ? (
           <ErrorState message={error.message} onRetry={onReload} />
         ) : !items.length ? (
-          <EmptyState icon="wallet" title="No staff expense claims" body="Staff expense reimbursements submitted from Employee Portal appear here for Admin approval." />
+          <EmptyState icon="wallet" title="No staff expense claims" body="Staff expense claims and clinic-funded expense requests appear here for Admin approval." />
         ) : (
-          <Table head={["Claim #", "Employee", "Expense Details", "Receipt", "Amount", "Settlement / Status", { label: "Action", className: "text-right" }]}>
+          <Table head={["Claim #", "Employee", "Expense Details", "Receipt", "Amount", "Settlement / Dates", { label: "Action", className: "text-right" }]}>
             {items.map((c) => {
               const st = CLAIM_STATUS_META[c.status] || CLAIM_STATUS_META.pending;
               return (
                 <tr key={c.id} className="hover:bg-slate-50/70">
                   <td className="px-4 py-3 text-xs">
                     <p className="font-mono font-extrabold text-indigo-700">{c.claimNumber}</p>
-                    <p className="text-slate-400">{formatDate(c.expenseDate)}</p>
+                    <p className="font-semibold text-slate-600">Spent: {formatDate(c.expenseDate)}</p>
                   </td>
                   <td className="px-4 py-3 text-xs">
                     <p className="font-bold text-slate-800">{c.employee?.name}</p>
                     <p className="text-slate-400">{[c.employee?.employeeId, c.branch?.name].filter(Boolean).join(" · ")}</p>
                   </td>
                   <td className="px-4 py-3">
-                    <p className="text-sm font-bold text-slate-800">{c.title}</p>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <p className="text-sm font-bold text-slate-800">{c.title}</p>
+                      {c.paymentSource === "clinic_money" ? (
+                        <Pill tone="sky">Clinic Money{c.clinicPaymentMethod ? ` · ${c.clinicPaymentMethod.toUpperCase()}` : ""}</Pill>
+                      ) : (
+                        <Pill tone="slate">Paid by Staff</Pill>
+                      )}
+                    </div>
                     <p className="text-xs text-slate-500">
                       {c.category} {c.notes ? `· ${c.notes}` : ""}
                     </p>
@@ -698,18 +725,28 @@ function StaffClaimsSection({ data, loading, error, status, onStatusChange, onRe
                   <td className="px-4 py-3 font-extrabold tabular-nums text-slate-900">{formatMoney(c.amount)}</td>
                   <td className="px-4 py-3 text-xs">
                     <Pill tone={st.tone}>{st.label}</Pill>
+                    {c.reviewedAt && (
+                      <p className="mt-1 text-[11px] font-semibold text-slate-600">
+                        {c.status === "rejected" ? "Rejected" : "Approved"}: {formatDateTime(c.reviewedAt)}
+                      </p>
+                    )}
                     {c.status === "approved_salary" && (
-                      <p className="mt-1 text-[11px] text-indigo-700 font-semibold">
+                      <p className="mt-0.5 text-[11px] text-indigo-700 font-semibold">
                         Payroll {c.payrollYear}-{String(c.payrollMonth).padStart(2, "0")}
                       </p>
                     )}
                     {c.status === "paid_direct" && (
-                      <p className="mt-1 text-[11px] text-emerald-700 font-semibold">
+                      <p className="mt-0.5 text-[11px] text-emerald-700 font-semibold">
                         {(c.directPaymentMethod || "cash").toUpperCase()} · {formatDate(c.directPaidDate)}
                       </p>
                     )}
+                    {c.status === "approved_clinic" && (
+                      <p className="mt-0.5 text-[11px] text-sky-700 font-semibold">
+                        {(c.clinicPaymentMethod || "cash").toUpperCase()} · Added to Clinic Expenses
+                      </p>
+                    )}
                     {c.status === "rejected" && c.reviewNote && (
-                      <p className="mt-1 text-[11px] text-rose-600">{c.reviewNote}</p>
+                      <p className="mt-0.5 text-[11px] text-rose-600">{c.reviewNote}</p>
                     )}
                   </td>
                   <td className="px-4 py-3 text-right">
@@ -731,7 +768,9 @@ function StaffClaimsSection({ data, loading, error, status, onStatusChange, onRe
 
 function ReviewClaimModal({ claim, onClose, onReviewed }) {
   const toast = useToast();
-  const [action, setAction] = useState("approve_salary"); // approve_salary | pay_direct | reject
+  const initialAction = claim?.paymentSource === "clinic_money" ? "approve_clinic" : "approve_salary";
+  const [action, setAction] = useState(initialAction); // approve_clinic | approve_salary | pay_direct | reject
+  const [clinicMethod, setClinicMethod] = useState(claim?.clinicPaymentMethod || "cash");
   const [salaryMonth, setSalaryMonth] = useState(() => clinicDateKey().slice(0, 7));
   const [directMethod, setDirectMethod] = useState("cash");
   const [directPaidDate, setDirectPaidDate] = useState(() => clinicDateKey());
@@ -739,6 +778,10 @@ function ReviewClaimModal({ claim, onClose, onReviewed }) {
   const [reviewNote, setReviewNote] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+
+  const isSwitchingSource =
+    (claim?.paymentSource === "clinic_money" && (action === "approve_salary" || action === "pay_direct")) ||
+    (claim?.paymentSource !== "clinic_money" && action === "approve_clinic");
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -752,6 +795,7 @@ function ReviewClaimModal({ claim, onClose, onReviewed }) {
     try {
       await financeApi.reviewClaim(claim.id, {
         action,
+        ...(action === "approve_clinic" ? { clinicPaymentMethod: clinicMethod } : {}),
         ...(action === "approve_salary" ? { payrollYear: py, payrollMonth: pm } : {}),
         ...(action === "pay_direct"
           ? { directPaymentMethod: directMethod, directPaidDate, directReferenceNumber: directRef.trim() || undefined }
@@ -759,11 +803,13 @@ function ReviewClaimModal({ claim, onClose, onReviewed }) {
         reviewNote: reviewNote.trim() || undefined,
       });
       toast.success(
-        action === "approve_salary"
-          ? `Approved & added ${formatMoney(claim.amount)} to ${salaryMonth} Payroll`
-          : action === "pay_direct"
-            ? `Settled ${formatMoney(claim.amount)} directly & logged to Clinic Expenses`
-            : `Rejected ${claim.claimNumber}`,
+        action === "approve_clinic"
+          ? `Approved & added ${formatMoney(claim.amount)} to Clinic Expenses (No salary impact)`
+          : action === "approve_salary"
+            ? `Approved & added ${formatMoney(claim.amount)} to ${salaryMonth} Payroll`
+            : action === "pay_direct"
+              ? `Settled ${formatMoney(claim.amount)} directly & logged to Clinic Expenses`
+              : `Rejected ${claim.claimNumber}`,
       );
       onReviewed();
     } catch (err) {
@@ -777,7 +823,7 @@ function ReviewClaimModal({ claim, onClose, onReviewed }) {
     <Dialog
       open
       onClose={onClose}
-      title={`Review Claim · ${claim.claimNumber}`}
+      title={`Review Expense · ${claim.claimNumber}`}
       subtitle={`${claim.employee?.name} · ${claim.title} · ${formatMoney(claim.amount)}`}
       icon="wallet"
       maxWidth="max-w-lg"
@@ -791,7 +837,13 @@ function ReviewClaimModal({ claim, onClose, onReviewed }) {
             icon="check"
             loading={saving}
           >
-            {action === "approve_salary" ? "Add to Monthly Salary" : action === "pay_direct" ? "Mark Paid Directly" : "Reject Claim"}
+            {action === "approve_clinic"
+              ? "Approve & Add to Clinic Expenses"
+              : action === "approve_salary"
+                ? "Add to Monthly Salary"
+                : action === "pay_direct"
+                  ? "Mark Paid Directly"
+                  : "Reject Claim"}
           </Button>
         </>
       }
@@ -799,8 +851,21 @@ function ReviewClaimModal({ claim, onClose, onReviewed }) {
       <form id="review-claim-form" onSubmit={handleSubmit} className="space-y-4">
         <FormError error={error} />
 
-        <div className="grid grid-cols-3 gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs">
+          <div>
+            <span className="text-slate-500">Submitted As: </span>
+            <b className={claim.paymentSource === "clinic_money" ? "text-sky-700" : "text-slate-800"}>
+              {claim.paymentSource === "clinic_money"
+                ? `Clinic Money (${(claim.clinicPaymentMethod || "cash").toUpperCase()})`
+                : "Paid by Staff (Personal Pocket)"}
+            </b>
+          </div>
+          <span className="font-semibold text-slate-600">Spent: {formatDate(claim.expenseDate)}</span>
+        </div>
+
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
           {[
+            { id: "approve_clinic", label: "Clinic Expense" },
             { id: "approve_salary", label: "Add to Salary" },
             { id: "pay_direct", label: "Pay Directly" },
             { id: "reject", label: "Reject" },
@@ -813,7 +878,9 @@ function ReviewClaimModal({ claim, onClose, onReviewed }) {
                 action === opt.id
                   ? opt.id === "reject"
                     ? "border-rose-500 bg-rose-50 text-rose-700"
-                    : "border-indigo-500 bg-indigo-50 text-indigo-700"
+                    : opt.id === "approve_clinic"
+                      ? "border-sky-500 bg-sky-50 text-sky-700"
+                      : "border-indigo-500 bg-indigo-50 text-indigo-700"
                   : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
               }`}
             >
@@ -821,6 +888,31 @@ function ReviewClaimModal({ claim, onClose, onReviewed }) {
             </button>
           ))}
         </div>
+
+        {isSwitchingSource && (
+          <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] font-semibold text-amber-800">
+            Note: You are switching the payment source from the employee&apos;s selection. Approval will update this entry cleanly.
+          </p>
+        )}
+
+        {action === "approve_clinic" && (
+          <div className="rounded-2xl border border-sky-200 bg-sky-50/60 p-3.5 space-y-2.5 text-xs">
+            <p className="font-bold text-sky-900">
+              Adds directly to Clinic Expenses (₹0 added to Employee Salary).
+            </p>
+            <Field label="Clinic Payment Method *">
+              <Select value={clinicMethod} onChange={(e) => setClinicMethod(e.target.value)}>
+                <option value="cash">Cash</option>
+                <option value="upi">UPI</option>
+                <option value="bank_transfer">Bank Transfer</option>
+                <option value="card">Card</option>
+              </Select>
+            </Field>
+            <p className="text-[11px] text-sky-800">
+              Records both <b>Spent Date ({formatDate(claim.expenseDate)})</b> and <b>Approval Date (Today)</b>.
+            </p>
+          </div>
+        )}
 
         {action === "approve_salary" && (
           <div className="rounded-2xl border border-indigo-100 bg-indigo-50/40 p-3.5 space-y-2">
