@@ -13,6 +13,7 @@ const NAV = [
     items: [
       { to: "/admin/employees", label: "Employees", icon: "users" },
       { to: "/admin/staff-access", label: "Staff Access", icon: "shield" },
+      { to: "/admin/staff-tasks", label: "Staff Tasks", icon: "clipboard" },
       { to: "/admin/attendance", label: "Attendance", icon: "calendarCheck" },
       { to: "/admin/payroll", label: "Payroll", icon: "wallet" },
     ],

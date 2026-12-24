@@ -262,6 +262,12 @@ const PATHS = {
       <path d="M9 7h1M14 7h1M9 11h1M14 11h1M9 15h1M14 15h1M10 21v-3h4v3" />
     </>
   ),
+  mapPin: (
+    <>
+      <path d="M12 21s-6-5.7-6-10.5a6 6 0 1 1 12 0C18 15.3 12 21 12 21Z" />
+      <circle cx="12" cy="10.5" r="2.5" />
+    </>
+  ),
 };
 
 export default function Icon({ name, className = "h-5 w-5", strokeWidth = 1.8 }) {

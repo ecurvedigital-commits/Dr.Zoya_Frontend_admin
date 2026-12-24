@@ -62,6 +62,8 @@ export const attendanceApi = {
   /** body: { punchInAt?, punchOutAt? (null clears), reason } */
   update: (recordId, body) => api.patch(`/admin/attendance/${recordId}`, body), // { record }
   remove: (recordId, reason) => api.delete(`/admin/attendance/${recordId}`, { data: { reason } }), // { deleted, day }
+  listLeaves: (params = {}) => api.get("/admin/leaves", { params }),
+  reviewLeave: (id, body) => api.post(`/admin/leaves/${id}/review`, body),
 };
 
 // ---------- 3.3 Payroll ----------
@@ -69,6 +71,8 @@ export const payrollApi = {
   get: (year, month) => api.get("/admin/payroll", { params: { year, month } }),
   finalize: (year, month) => api.post("/admin/payroll/finalize", { year, month }),
   reopen: (year, month, reason) => api.post("/admin/payroll/reopen", { year, month, reason }),
+  pay: (body) => api.post("/admin/payroll/pay", body),
+  revertPay: (payoutId, reason) => api.delete(`/admin/payroll/pay/${payoutId}`, { data: { reason } }),
 };
 
 // ---------- 3.4 Settings, audit & account ----------
@@ -180,11 +184,13 @@ export const inventoryApi = {
 
 // ---------- 5. Finance, Expenses, P&L & Appointments ----------
 export const financeApi = {
-  // Expenses
+  // Expenses & Staff Claims
   listExpenses: (params = {}) => api.get("/admin/finance/expenses", { params }),
   createExpense: (body) => api.post("/admin/finance/expenses", body),
   updateExpense: (id, body) => api.patch(`/admin/finance/expenses/${id}`, body),
   deleteExpense: (id) => api.delete(`/admin/finance/expenses/${id}`),
+  listClaims: (params = {}) => api.get("/admin/finance/expense-claims", { params }),
+  reviewClaim: (id, body) => api.post(`/admin/finance/expense-claims/${id}/review`, body),
 
   // Profit & Loss
   getPnL: (params = {}) => api.get("/admin/finance/pnl", { params }),
@@ -256,6 +262,18 @@ export const patientsApi = {
 
   listInvoices: (params = {}) => api.get("/patients/invoices/all", { params }),
   createInvoice: (patientId, body) => api.post(`/patients/${patientId}/invoices`, body),
+  updateInvoice: (invoiceId, body) => api.patch(`/patients/invoices/${invoiceId}`, body),
+  deleteInvoice: (invoiceId, reason) => api.delete(`/patients/invoices/${invoiceId}`, { data: { reason } }),
   acceptPayment: (invoiceId, body) => api.post(`/patients/invoices/${invoiceId}/payments`, body),
   cancelInvoice: (invoiceId, reason) => api.post(`/patients/invoices/${invoiceId}/cancel`, { reason }),
+};
+
+// ---------- 7. Staff Tasks & Verification ----------
+export const tasksApi = {
+  listTemplates: (params = {}) => api.get("/admin/tasks/templates", { params }),
+  createTemplate: (body) => api.post("/admin/tasks/templates", body),
+  updateTemplate: (id, body) => api.patch(`/admin/tasks/templates/${id}`, body),
+  deleteTemplate: (id) => api.delete(`/admin/tasks/templates/${id}`),
+  listOccurrences: (params = {}) => api.get("/admin/tasks/occurrences", { params }),
+  verify: (id, body) => api.post(`/admin/tasks/occurrences/${id}/verify`, body),
 };

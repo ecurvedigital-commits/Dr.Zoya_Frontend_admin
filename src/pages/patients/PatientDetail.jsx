@@ -10,7 +10,19 @@ import { AcceptInvoicePaymentModal, AddPatientInvoiceModal } from "../../compone
 import { Button, Card, Dialog, Field, IconButton, Input, Pill, Select, Table, Textarea } from "../../components/ui";
 import { useAuth, useToast } from "../../context/contexts";
 import { clinicDateKey, formatDate, formatMoney } from "../../utils/format";
-import { exportPatientInvoicePdf, exportPatientRecordPdf } from "../../utils/inventoryPdf";
+import { exportPatientInvoicePdf, exportPatientRecordPdf, printPatientInvoiceReceipt } from "../../utils/inventoryPdf";
+
+function formatAdminPaymentMethod(pm) {
+  if (!pm) return "—";
+  if (pm.paymentMethod === "split" && pm.paymentSplit) {
+    const parts = [];
+    if (Number(pm.paymentSplit.cash || 0) > 0) parts.push(`Cash ${formatMoney(pm.paymentSplit.cash)}`);
+    if (Number(pm.paymentSplit.upi_qr || 0) > 0) parts.push(`UPI ${formatMoney(pm.paymentSplit.upi_qr)}`);
+    if (Number(pm.paymentSplit.card || 0) > 0) parts.push(`Card ${formatMoney(pm.paymentSplit.card)}`);
+    return parts.length ? `Split (${parts.join(" + ")})` : "SPLIT";
+  }
+  return pm.paymentMethod === "upi_qr" ? "UPI / QR" : String(pm.paymentMethod || "").toUpperCase();
+}
 
 const INV_STATUS_META = {
   paid: { label: "Paid in Full", tone: "emerald" },
@@ -40,7 +52,10 @@ export default function PatientDetail() {
   const [tab, setTab] = useState("overview");
   const [showEditModal, setShowEditModal] = useState(false);
   const [showAddInvoice, setShowAddInvoice] = useState(false);
+  const [editInvoice, setEditInvoice] = useState(null);
   const [payModalInvoice, setPayModalInvoice] = useState(null);
+  const [deleteInvoiceTarget, setDeleteInvoiceTarget] = useState(null);
+  const [deletingInvoice, setDeletingInvoice] = useState(false);
   const [pdfBusy, setPdfBusy] = useState(false);
   const [deleteConfirm, setDeleteConfirm] = useState(false);
 
@@ -149,6 +164,21 @@ export default function PatientDetail() {
       reload({ silent: true });
     } catch (err) {
       toast.error(err.message);
+    }
+  };
+
+  const handleConfirmDeleteInvoice = async () => {
+    if (!deleteInvoiceTarget) return;
+    setDeletingInvoice(true);
+    try {
+      await patientsApi.deleteInvoice(deleteInvoiceTarget.id, "Deleted mistakenly added invoice");
+      toast.success(`Invoice ${deleteInvoiceTarget.invoiceNumber} permanently deleted`);
+      setDeleteInvoiceTarget(null);
+      reload({ silent: true });
+    } catch (err) {
+      toast.error(err.message);
+    } finally {
+      setDeletingInvoice(false);
     }
   };
 
@@ -467,6 +497,9 @@ export default function PatientDetail() {
                               Accept Payment
                             </Button>
                           )}
+                          {invDoc.status === "active" && (
+                            <IconButton icon="edit" title="Edit Invoice" onClick={() => setEditInvoice(invDoc)} />
+                          )}
                           <IconButton
                             icon="download"
                             title="Invoice PDF Receipt"
@@ -479,6 +512,26 @@ export default function PatientDetail() {
                               })
                             }
                           />
+                          <IconButton
+                            icon="printer"
+                            title="Print Invoice Receipt"
+                            onClick={() =>
+                              printPatientInvoiceReceipt({
+                                clinicName: configData?.clinicName || "DNA Skin & Dental Clinic",
+                                preparedBy: user?.name || "Administrator",
+                                patient,
+                                invoice: invDoc,
+                              })
+                            }
+                          />
+                          {isAdmin && (
+                            <IconButton
+                              icon="trash"
+                              tone="rose"
+                              title="Delete Invoice Permanently"
+                              onClick={() => setDeleteInvoiceTarget(invDoc)}
+                            />
+                          )}
                         </div>
                       </td>
                     </tr>
@@ -544,6 +597,11 @@ export default function PatientDetail() {
                           Accept Payment
                         </Button>
                       )}
+                      {invDoc.status === "active" && (
+                        <Button size="sm" variant="secondary" icon="edit" onClick={() => setEditInvoice(invDoc)}>
+                          Edit
+                        </Button>
+                      )}
                       <Button
                         size="sm"
                         variant="secondary"
@@ -559,8 +617,31 @@ export default function PatientDetail() {
                       >
                         Receipt PDF
                       </Button>
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        icon="printer"
+                        onClick={() =>
+                          printPatientInvoiceReceipt({
+                            clinicName: configData?.clinicName || "DNA Skin & Dental Clinic",
+                            preparedBy: user?.name || "Administrator",
+                            patient,
+                            invoice: invDoc,
+                          })
+                        }
+                      >
+                        Print
+                      </Button>
                       {isAdmin && invDoc.status === "active" && (
                         <IconButton icon="x" tone="rose" title="Cancel Invoice" onClick={() => handleCancelInvoice(invDoc)} />
+                      )}
+                      {isAdmin && (
+                        <IconButton
+                          icon="trash"
+                          tone="rose"
+                          title="Delete Invoice Permanently"
+                          onClick={() => setDeleteInvoiceTarget(invDoc)}
+                        />
                       )}
                     </div>
                   </div>
@@ -581,7 +662,7 @@ export default function PatientDetail() {
                             <td className="px-3 py-2 font-mono text-xs font-bold text-slate-700">{pm.paymentNumber}</td>
                             <td className="px-3 py-2 text-xs font-semibold">{formatDate(pm.paidDate)}</td>
                             <td className="px-3 py-2">
-                              <Pill tone="indigo">{pm.paymentMethod === "upi_qr" ? "UPI / QR" : pm.paymentMethod.toUpperCase()}</Pill>
+                              <Pill tone="indigo">{formatAdminPaymentMethod(pm)}</Pill>
                             </td>
                             <td className="px-3 py-2 text-xs text-slate-600">
                               {[pm.note, pm.paymentReference].filter(Boolean).join(" · ") || "—"}
@@ -989,6 +1070,20 @@ export default function PatientDetail() {
         />
       )}
 
+      {editInvoice && (
+        <AddPatientInvoiceModal
+          patient={patient}
+          config={configData}
+          invoice={editInvoice}
+          onClose={() => setEditInvoice(null)}
+          onSaved={() => {
+            setEditInvoice(null);
+            setTab("invoices");
+            reload({ silent: true });
+          }}
+        />
+      )}
+
       {payModalInvoice && (
         <AcceptInvoicePaymentModal
           invoice={payModalInvoice}
@@ -997,6 +1092,33 @@ export default function PatientDetail() {
           onClose={() => setPayModalInvoice(null)}
           onSaved={() => reload({ silent: true })}
         />
+      )}
+
+      {deleteInvoiceTarget && (
+        <Dialog
+          open
+          onClose={() => setDeleteInvoiceTarget(null)}
+          title={`Permanently Delete ${deleteInvoiceTarget.invoiceNumber}?`}
+          subtitle="This action cannot be undone"
+          icon="trash"
+          footer={
+            <>
+              <Button variant="secondary" onClick={() => setDeleteInvoiceTarget(null)}>
+                Cancel
+              </Button>
+              <Button variant="danger" icon="trash" loading={deletingInvoice} onClick={handleConfirmDeleteInvoice}>
+                Delete Invoice Permanently
+              </Button>
+            </>
+          }
+        >
+          <p className="text-sm text-slate-600">
+            Delete invoice <b>{deleteInvoiceTarget.invoiceNumber}</b> (Total{" "}
+            <b>{formatMoney(deleteInvoiceTarget.grandTotal)}</b>, Paid{" "}
+            <b>{formatMoney(deleteInvoiceTarget.paidAmount)}</b>)? This permanently removes it from the patient ledger,
+            pending balance, and clinic Profit &amp; Loss reports.
+          </p>
+        </Dialog>
       )}
 
       {deleteConfirm && (

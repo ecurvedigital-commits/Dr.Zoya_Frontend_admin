@@ -186,12 +186,13 @@ export function Dialog({ open, onClose, title, subtitle, icon, children, footer,
 }
 
 /** Error banner for a form-level API error. */
-export function FormError({ error }) {
-  if (!error) return null;
+export function FormError({ error, message }) {
+  const msg = error || message;
+  if (!msg) return null;
   return (
     <div className="animate-shake mb-4 flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-sm text-rose-700">
       <Icon name="alert" className="mt-0.5 h-4 w-4 shrink-0" />
-      <span>{error}</span>
+      <span>{msg}</span>
     </div>
   );
 }

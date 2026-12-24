@@ -1,5 +1,9 @@
 import { useEffect, useState } from "react";
+import { BASE_URL } from "../../api/config";
 import { financeApi } from "../../api/services";
+
+const API_ORIGIN = BASE_URL.replace(/\/api\/v\d+\/?$/, "");
+const receiptHref = (rel) => (!rel ? "" : rel.startsWith("http") ? rel : `${API_ORIGIN}${rel}`);
 import useAsync from "../../hooks/useAsync";
 import StatCard from "../../components/StatCard";
 import Icon from "../../components/Icon";
@@ -127,7 +131,7 @@ function ExpenseModal({ expense, categories, onClose, onSaved }) {
       }
     >
       <form id="clinic-expense-form" onSubmit={handleSubmit} className="space-y-4">
-        <FormError message={error} />
+        <FormError error={error} />
         {!isEdit && activeBranches.length > 1 && (
           <Field label="Clinic Branch" required>
             <Select value={branchId} onChange={(e) => setBranchId(e.target.value)}>
@@ -196,6 +200,11 @@ function ExpenseModal({ expense, categories, onClose, onSaved }) {
 
 export default function Expenses() {
   const toast = useToast();
+  const [tab, setTab] = useState("clinic"); // clinic | claims
+  const [claimStatus, setClaimStatus] = useState("all");
+  const [reviewClaimTarget, setReviewClaimTarget] = useState(null);
+  const [receiptPreview, setReceiptPreview] = useState(null);
+
   const [q, setQ] = useState("");
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("");
@@ -229,6 +238,13 @@ export default function Expenses() {
       }),
     [search, category, paymentMethod, from, to, page],
   );
+
+  const {
+    data: claimsData,
+    loading: loadingClaims,
+    error: claimsError,
+    reload: reloadClaims,
+  } = useAsync(() => financeApi.listClaims({ status: claimStatus }), [claimStatus]);
 
   const handleDelete = async () => {
     if (!confirmDelete) return;
@@ -288,6 +304,50 @@ export default function Expenses() {
         }
       />
 
+      <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 pb-3">
+        {[
+          { id: "clinic", label: "Clinic Expenses", count: data?.total ?? 0, icon: "wallet" },
+          { id: "claims", label: "Staff Expense Claims", count: claimsData?.counts?.pending ?? 0, highlight: (claimsData?.counts?.pending ?? 0) > 0, icon: "users" },
+        ].map((t) => {
+          const active = tab === t.id;
+          return (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => setTab(t.id)}
+              className={`inline-flex cursor-pointer items-center gap-2 rounded-xl px-4 py-2 text-xs font-extrabold transition ${
+                active
+                  ? "bg-indigo-600 text-white shadow-md shadow-indigo-500/25"
+                  : "border border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+              }`}
+            >
+              <Icon name={t.icon} className="h-4 w-4" />
+              <span>{t.label}</span>
+              <span
+                className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                  active ? "bg-white/20 text-white" : t.highlight ? "bg-amber-100 text-amber-800" : "bg-slate-100 text-slate-600"
+                }`}
+              >
+                {t.count}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+
+      {tab === "claims" ? (
+        <StaffClaimsSection
+          data={claimsData}
+          loading={loadingClaims}
+          error={claimsError}
+          status={claimStatus}
+          onStatusChange={setClaimStatus}
+          onReload={() => reloadClaims()}
+          onReview={setReviewClaimTarget}
+          onViewReceipt={setReceiptPreview}
+        />
+      ) : (
+        <>
       <div className="grid gap-4 sm:grid-cols-3">
         <StatCard
           label="Filtered Total Expenses"
@@ -501,6 +561,306 @@ export default function Expenses() {
           </p>
         </Dialog>
       )}
+        </>
+      )}
+
+      {reviewClaimTarget && (
+        <ReviewClaimModal
+          claim={reviewClaimTarget}
+          onClose={() => setReviewClaimTarget(null)}
+          onReviewed={() => {
+            setReviewClaimTarget(null);
+            reloadClaims({ silent: true });
+            reload({ silent: true });
+          }}
+        />
+      )}
+
+      {receiptPreview && (
+        <Dialog
+          open
+          onClose={() => setReceiptPreview(null)}
+          title={`Bill Receipt · ${receiptPreview.claimNumber}`}
+          subtitle={`${receiptPreview.employee?.name} · ${formatMoney(receiptPreview.amount)}`}
+          icon="fileText"
+          maxWidth="max-w-2xl"
+          footer={<Button variant="secondary" onClick={() => setReceiptPreview(null)}>Close</Button>}
+        >
+          {receiptPreview.receiptMimeType === "application/pdf" ? (
+            <div className="space-y-3 text-center">
+              <p className="text-xs text-slate-600">PDF receipt uploaded by employee.</p>
+              <a
+                href={receiptHref(receiptPreview.receiptUrl)}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-xs font-bold text-white hover:bg-indigo-700"
+              >
+                Open PDF Receipt in New Tab
+              </a>
+            </div>
+          ) : (
+            <img
+              src={receiptHref(receiptPreview.receiptUrl)}
+              alt="Claim receipt"
+              className="max-h-[68vh] w-full rounded-2xl border border-slate-200 object-contain bg-slate-950"
+            />
+          )}
+        </Dialog>
+      )}
     </div>
+  );
+}
+
+const CLAIM_STATUS_META = {
+  pending: { label: "Pending Review", tone: "amber" },
+  approved_salary: { label: "Added to Salary", tone: "indigo" },
+  paid_direct: { label: "Paid Directly", tone: "emerald" },
+  rejected: { label: "Rejected", tone: "rose" },
+};
+
+function StaffClaimsSection({ data, loading, error, status, onStatusChange, onReload, onReview, onViewReceipt }) {
+  const counts = data?.counts || { pending: 0, approved_salary: 0, paid_direct: 0, rejected: 0, pendingAmount: 0 };
+  const items = data?.items || [];
+
+  return (
+    <div className="space-y-5">
+      <div className="grid gap-4 sm:grid-cols-4">
+        <StatCard label="Pending Claims" value={counts.pending} icon="clock" tone={counts.pending > 0 ? "amber" : "slate"} hint={`Total ${formatMoney(counts.pendingAmount)}`} />
+        <StatCard label="Added to Salary" value={counts.approved_salary} icon="wallet" tone="indigo" />
+        <StatCard label="Paid Directly" value={counts.paid_direct} icon="check" tone="emerald" />
+        <StatCard label="Rejected" value={counts.rejected} icon="x" tone="rose" />
+      </div>
+
+      <Card>
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {[
+              ["all", "All Claims"],
+              ["pending", `Pending (${counts.pending})`],
+              ["approved_salary", "Added to Salary"],
+              ["paid_direct", "Paid Directly"],
+              ["rejected", "Rejected"],
+            ].map(([val, lbl]) => (
+              <button
+                key={val}
+                type="button"
+                onClick={() => onStatusChange(val)}
+                className={`cursor-pointer rounded-xl px-3 py-1.5 text-xs font-bold transition ${
+                  status === val ? "bg-indigo-600 text-white" : "border border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                }`}
+              >
+                {lbl}
+              </button>
+            ))}
+          </div>
+          <Button size="sm" variant="secondary" icon="refresh" loading={loading} onClick={onReload}>Refresh</Button>
+        </div>
+
+        {loading && !data ? (
+          <div className="flex justify-center py-12"><Spinner /></div>
+        ) : error ? (
+          <ErrorState message={error.message} onRetry={onReload} />
+        ) : !items.length ? (
+          <EmptyState icon="wallet" title="No staff expense claims" body="Staff expense reimbursements submitted from Employee Portal appear here for Admin approval." />
+        ) : (
+          <Table head={["Claim #", "Employee", "Expense Details", "Receipt", "Amount", "Settlement / Status", { label: "Action", className: "text-right" }]}>
+            {items.map((c) => {
+              const st = CLAIM_STATUS_META[c.status] || CLAIM_STATUS_META.pending;
+              return (
+                <tr key={c.id} className="hover:bg-slate-50/70">
+                  <td className="px-4 py-3 text-xs">
+                    <p className="font-mono font-extrabold text-indigo-700">{c.claimNumber}</p>
+                    <p className="text-slate-400">{formatDate(c.expenseDate)}</p>
+                  </td>
+                  <td className="px-4 py-3 text-xs">
+                    <p className="font-bold text-slate-800">{c.employee?.name}</p>
+                    <p className="text-slate-400">{[c.employee?.employeeId, c.branch?.name].filter(Boolean).join(" · ")}</p>
+                  </td>
+                  <td className="px-4 py-3">
+                    <p className="text-sm font-bold text-slate-800">{c.title}</p>
+                    <p className="text-xs text-slate-500">
+                      {c.category} {c.notes ? `· ${c.notes}` : ""}
+                    </p>
+                  </td>
+                  <td className="px-4 py-3 text-xs">
+                    {c.receiptUrl ? (
+                      <button
+                        type="button"
+                        onClick={() => onViewReceipt(c)}
+                        className="cursor-pointer rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-[11px] font-bold text-indigo-700 hover:bg-indigo-100"
+                      >
+                        View Bill
+                      </button>
+                    ) : (
+                      <span className="text-slate-400">No bill</span>
+                    )}
+                  </td>
+                  <td className="px-4 py-3 font-extrabold tabular-nums text-slate-900">{formatMoney(c.amount)}</td>
+                  <td className="px-4 py-3 text-xs">
+                    <Pill tone={st.tone}>{st.label}</Pill>
+                    {c.status === "approved_salary" && (
+                      <p className="mt-1 text-[11px] text-indigo-700 font-semibold">
+                        Payroll {c.payrollYear}-{String(c.payrollMonth).padStart(2, "0")}
+                      </p>
+                    )}
+                    {c.status === "paid_direct" && (
+                      <p className="mt-1 text-[11px] text-emerald-700 font-semibold">
+                        {(c.directPaymentMethod || "cash").toUpperCase()} · {formatDate(c.directPaidDate)}
+                      </p>
+                    )}
+                    {c.status === "rejected" && c.reviewNote && (
+                      <p className="mt-1 text-[11px] text-rose-600">{c.reviewNote}</p>
+                    )}
+                  </td>
+                  <td className="px-4 py-3 text-right">
+                    {c.status === "pending" ? (
+                      <Button size="sm" onClick={() => onReview(c)}>Review / Pay</Button>
+                    ) : (
+                      <span className="text-xs text-slate-400">{c.reviewedByName || "Reviewed"}</span>
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
+          </Table>
+        )}
+      </Card>
+    </div>
+  );
+}
+
+function ReviewClaimModal({ claim, onClose, onReviewed }) {
+  const toast = useToast();
+  const [action, setAction] = useState("approve_salary"); // approve_salary | pay_direct | reject
+  const [salaryMonth, setSalaryMonth] = useState(() => clinicDateKey().slice(0, 7));
+  const [directMethod, setDirectMethod] = useState("cash");
+  const [directPaidDate, setDirectPaidDate] = useState(() => clinicDateKey());
+  const [directRef, setDirectRef] = useState("");
+  const [reviewNote, setReviewNote] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setError("");
+    if (action === "reject" && !reviewNote.trim()) {
+      return setError("Please enter a rejection reason.");
+    }
+    const [py, pm] = salaryMonth.split("-").map(Number);
+
+    setSaving(true);
+    try {
+      await financeApi.reviewClaim(claim.id, {
+        action,
+        ...(action === "approve_salary" ? { payrollYear: py, payrollMonth: pm } : {}),
+        ...(action === "pay_direct"
+          ? { directPaymentMethod: directMethod, directPaidDate, directReferenceNumber: directRef.trim() || undefined }
+          : {}),
+        reviewNote: reviewNote.trim() || undefined,
+      });
+      toast.success(
+        action === "approve_salary"
+          ? `Approved & added ${formatMoney(claim.amount)} to ${salaryMonth} Payroll`
+          : action === "pay_direct"
+            ? `Settled ${formatMoney(claim.amount)} directly & logged to Clinic Expenses`
+            : `Rejected ${claim.claimNumber}`,
+      );
+      onReviewed();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Dialog
+      open
+      onClose={onClose}
+      title={`Review Claim · ${claim.claimNumber}`}
+      subtitle={`${claim.employee?.name} · ${claim.title} · ${formatMoney(claim.amount)}`}
+      icon="wallet"
+      maxWidth="max-w-lg"
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose}>Cancel</Button>
+          <Button
+            type="submit"
+            form="review-claim-form"
+            variant={action === "reject" ? "danger" : "success"}
+            icon="check"
+            loading={saving}
+          >
+            {action === "approve_salary" ? "Add to Monthly Salary" : action === "pay_direct" ? "Mark Paid Directly" : "Reject Claim"}
+          </Button>
+        </>
+      }
+    >
+      <form id="review-claim-form" onSubmit={handleSubmit} className="space-y-4">
+        <FormError error={error} />
+
+        <div className="grid grid-cols-3 gap-2">
+          {[
+            { id: "approve_salary", label: "Add to Salary" },
+            { id: "pay_direct", label: "Pay Directly" },
+            { id: "reject", label: "Reject" },
+          ].map((opt) => (
+            <button
+              key={opt.id}
+              type="button"
+              onClick={() => setAction(opt.id)}
+              className={`cursor-pointer rounded-xl border px-3 py-2 text-xs font-extrabold transition ${
+                action === opt.id
+                  ? opt.id === "reject"
+                    ? "border-rose-500 bg-rose-50 text-rose-700"
+                    : "border-indigo-500 bg-indigo-50 text-indigo-700"
+                  : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+              }`}
+            >
+              {opt.label}
+            </button>
+          ))}
+        </div>
+
+        {action === "approve_salary" && (
+          <div className="rounded-2xl border border-indigo-100 bg-indigo-50/40 p-3.5 space-y-2">
+            <Field label="Target Payroll Month *" hint="Added into employee's Earned Salary + Net Payable for this open month">
+              <Input type="month" value={salaryMonth} onChange={(e) => setSalaryMonth(e.target.value)} required />
+            </Field>
+          </div>
+        )}
+
+        {action === "pay_direct" && (
+          <div className="rounded-2xl border border-emerald-100 bg-emerald-50/40 p-3.5 space-y-3">
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Field label="Payment Method *">
+                <Select value={directMethod} onChange={(e) => setDirectMethod(e.target.value)}>
+                  <option value="cash">Cash</option>
+                  <option value="upi">UPI</option>
+                  <option value="bank_transfer">Bank Transfer</option>
+                  <option value="card">Card</option>
+                </Select>
+              </Field>
+              <Field label="Paid Date *">
+                <Input type="date" value={directPaidDate} onChange={(e) => setDirectPaidDate(e.target.value)} required />
+              </Field>
+            </div>
+            <Field label="UTR / Voucher Ref (optional)">
+              <Input value={directRef} onChange={(e) => setDirectRef(e.target.value)} placeholder="Optional ref #" />
+            </Field>
+          </div>
+        )}
+
+        <Field label={action === "reject" ? "Rejection Reason *" : "Approval Note (optional)"}>
+          <Textarea
+            rows={2}
+            value={reviewNote}
+            onChange={(e) => setReviewNote(e.target.value)}
+            placeholder={action === "reject" ? "Why is this claim rejected?" : "Optional note for employee..."}
+            required={action === "reject"}
+          />
+        </Field>
+      </form>
+    </Dialog>
   );
 }

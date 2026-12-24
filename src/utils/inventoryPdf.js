@@ -682,6 +682,17 @@ export async function exportPatientRecordPdf({
   doc.save(`patient-${patient.patientCode}-${now.toISOString().slice(0, 10)}.pdf`);
 }
 
+function formatInvoiceMethod(p) {
+  if (p.paymentMethod === "split" && p.paymentSplit) {
+    const parts = [];
+    if (Number(p.paymentSplit.cash) > 0) parts.push(`Cash Rs. ${Number(p.paymentSplit.cash).toLocaleString("en-IN")}`);
+    if (Number(p.paymentSplit.upi_qr) > 0) parts.push(`UPI Rs. ${Number(p.paymentSplit.upi_qr).toLocaleString("en-IN")}`);
+    if (Number(p.paymentSplit.card) > 0) parts.push(`Card Rs. ${Number(p.paymentSplit.card).toLocaleString("en-IN")}`);
+    if (parts.length) return `Split (${parts.join(" + ")})`;
+  }
+  return p.paymentMethod === "upi_qr" ? "UPI / QR" : String(p.paymentMethod || "").toUpperCase();
+}
+
 export async function exportPatientInvoicePdf({
   clinicName = "DNA Skin & Dental Clinic",
   preparedBy = "Administrator",
@@ -773,7 +784,7 @@ export async function exportPatientInvoicePdf({
       body: invoice.payments.map((p) => [
         p.paymentNumber,
         formatDate(p.paidDate),
-        p.paymentMethod === "upi_qr" ? "UPI / QR" : String(p.paymentMethod || "").toUpperCase(),
+        formatInvoiceMethod(p),
         [p.note, p.paymentReference].filter(Boolean).join(" · ") || "—",
         p.collectedBy?.name || "—",
         pdfMoney(p.amount),
@@ -826,4 +837,165 @@ export async function exportPatientInvoicePdf({
   }
 
   doc.save(`${docRef}-${patient.patientCode}.pdf`);
+}
+
+function escHtml(v) {
+  return String(v ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function fmtInr(v) {
+  return `₹${Number(v || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}
+
+export async function printPatientInvoiceReceipt({
+  clinicName = "DNA Skin & Dental Clinic",
+  preparedBy = "Clinic Desk",
+  patient,
+  invoice,
+}) {
+  if (!invoice || !patient) return;
+  const logoPng = await renderDentalLogoPng();
+
+  const itemRows = (invoice.items || [])
+    .map(
+      (it, idx) => `
+      <tr>
+        <td class="num">${idx + 1}</td>
+        <td><b>${escHtml(it.name)}</b><div class="sub">${escHtml(it.category || "Procedure")}</div></td>
+        <td class="num">${escHtml(it.quantity)}</td>
+        <td class="num">${fmtInr(it.unitPrice)}</td>
+        <td class="num"><b>${fmtInr(it.lineTotal)}</b></td>
+      </tr>`,
+    )
+    .join("");
+
+  const payRows = (invoice.payments || [])
+    .map(
+      (p) => `
+      <tr>
+        <td class="mono">${escHtml(p.paymentNumber)}</td>
+        <td>${escHtml(formatDate(p.paidDate))}</td>
+        <td>${escHtml(formatInvoiceMethod(p))}</td>
+        <td>${escHtml([p.note, p.paymentReference].filter(Boolean).join(" · ") || "—")}</td>
+        <td class="num"><b>${fmtInr(p.amount)}</b></td>
+      </tr>`,
+    )
+    .join("");
+
+  const html = `<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>Invoice - ${escHtml(invoice.invoiceNumber)}</title>
+  <style>
+    @page { margin: 10mm; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif; color: #0f172a; background: #fff; font-size: 12px; }
+    .sheet { max-width: 720px; margin: 0 auto; padding: 8px; }
+    .top { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; border-bottom: 2px solid #0f172a; padding-bottom: 10px; }
+    .logo { height: 48px; width: auto; object-fit: contain; }
+    .meta { text-align: right; font-size: 11px; color: #475569; }
+    .meta b { color: #0f172a; }
+    .title { font-size: 15px; font-weight: 800; letter-spacing: 0.4px; margin: 10px 0 6px; }
+    .pat-box { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 14px; background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 6px; padding: 8px 10px; font-size: 11px; margin-bottom: 10px; }
+    table { width: 100%; border-collapse: collapse; margin-top: 6px; font-size: 11px; }
+    th { background: #0f172a; color: #fff; text-align: left; padding: 6px 7px; font-size: 10px; text-transform: uppercase; }
+    td { padding: 6px 7px; border-bottom: 1px solid #e2e8f0; vertical-align: top; }
+    .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .mono { font-family: ui-monospace, monospace; font-size: 10.5px; }
+    .sub { font-size: 10px; color: #64748b; }
+    .totals { width: 280px; margin-left: auto; margin-top: 8px; border: 1px solid #cbd5e1; border-radius: 6px; padding: 8px 10px; font-size: 11.5px; }
+    .trow { display: flex; justify-content: space-between; margin: 3px 0; }
+    .trow.grand { border-top: 1px dashed #94a3b8; padding-top: 5px; margin-top: 5px; font-weight: 800; font-size: 13px; }
+    .trow.due { color: #be123c; font-weight: 800; }
+    .trow.paid { color: #047857; font-weight: 700; }
+    .sec-h { margin-top: 12px; font-size: 11px; font-weight: 800; text-transform: uppercase; color: #334155; }
+    .foot { margin-top: 18px; border-top: 1px solid #cbd5e1; padding-top: 8px; display: flex; justify-content: space-between; font-size: 10px; color: #64748b; }
+  </style>
+</head>
+<body>
+  <div class="sheet">
+    <div class="top">
+      <div>${logoPng ? `<img src="${logoPng}" class="logo" alt="${escHtml(clinicName)}" />` : `<b>${escHtml(clinicName)}</b>`}</div>
+      <div class="meta">
+        <div>Invoice #: <b>${escHtml(invoice.invoiceNumber)}</b></div>
+        <div>Date: <b>${escHtml(formatDate(invoice.invoiceDate))}</b></div>
+        <div>Status: <b>${escHtml(String(invoice.paymentStatus || "UNPAID").toUpperCase())}</b></div>
+      </div>
+    </div>
+    <div class="title">PATIENT TREATMENT INVOICE &amp; RECEIPT</div>
+    <div class="pat-box">
+      <div><b>Patient:</b> ${escHtml(patient.fullName)} (${escHtml(patient.patientCode)})</div>
+      <div><b>Phone:</b> ${escHtml(patient.phone || "—")}</div>
+      <div><b>Doctor:</b> ${escHtml(invoice.doctorName || "Clinic")}</div>
+      <div><b>Department:</b> ${escHtml(invoice.department || "Dental")}</div>
+    </div>
+    <table>
+      <thead><tr><th class="num">#</th><th>Procedure / Service</th><th class="num">Qty</th><th class="num">Rate</th><th class="num">Amount</th></tr></thead>
+      <tbody>${itemRows}</tbody>
+    </table>
+    <div class="totals">
+      <div class="trow"><span>Subtotal</span><span>${fmtInr(invoice.subtotal)}</span></div>
+      ${(invoice.discountAmount || 0) > 0 ? `<div class="trow"><span>Discount (${escHtml(invoice.discountPercent)}%)</span><span>- ${fmtInr(invoice.discountAmount)}</span></div>` : ""}
+      <div class="trow grand"><span>Grand Total</span><span>${fmtInr(invoice.grandTotal)}</span></div>
+      <div class="trow paid"><span>Total Paid</span><span>${fmtInr(invoice.paidAmount)}</span></div>
+      <div class="trow due"><span>Balance Due</span><span>${fmtInr(invoice.balanceDue)}</span></div>
+    </div>
+    ${
+      payRows
+        ? `<div class="sec-h">Date-Wise Payment History</div>
+           <table><thead><tr><th>Receipt #</th><th>Paid Date</th><th>Method / Split</th><th>Note / Ref</th><th class="num">Amount</th></tr></thead><tbody>${payRows}</tbody></table>`
+        : ""
+    }
+    <div class="foot">
+      <span>Prepared by: ${escHtml(preparedBy)}</span>
+      <span>${escHtml(clinicName)} · Thank you!</span>
+    </div>
+  </div>
+</body>
+</html>`;
+
+  const iframe = document.createElement("iframe");
+  iframe.style.position = "fixed";
+  iframe.style.right = "0";
+  iframe.style.bottom = "0";
+  iframe.style.width = "0";
+  iframe.style.height = "0";
+  iframe.style.border = "0";
+  iframe.setAttribute("aria-hidden", "true");
+  document.body.appendChild(iframe);
+
+  const cleanup = () => {
+    window.setTimeout(() => {
+      if (iframe.parentNode) iframe.parentNode.removeChild(iframe);
+    }, 500);
+  };
+  const doc = iframe.contentWindow?.document;
+  if (!doc || !iframe.contentWindow) {
+    cleanup();
+    return;
+  }
+  doc.open();
+  doc.write(html);
+  doc.close();
+  const triggerPrint = () => {
+    try {
+      iframe.contentWindow.focus();
+      iframe.contentWindow.onafterprint = cleanup;
+      iframe.contentWindow.print();
+    } finally {
+      window.setTimeout(cleanup, 60000);
+    }
+  };
+  const images = doc.images;
+  if (images && images.length > 0 && !images[0].complete) {
+    images[0].onload = triggerPrint;
+    images[0].onerror = triggerPrint;
+  } else {
+    window.setTimeout(triggerPrint, 80);
+  }
 }

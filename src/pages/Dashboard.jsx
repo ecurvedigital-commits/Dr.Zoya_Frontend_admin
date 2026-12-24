@@ -357,6 +357,9 @@ export default function Dashboard() {
                 <div className="flex flex-col items-end gap-1">
                   <StatusBadge status={it.status} />
                   {it.record?.isLate && <span className="text-[10px] font-bold uppercase text-amber-600">Late</span>}
+                  {(it.record?.reLoginCount || 0) > 0 && (
+                    <span className="text-[10px] font-bold uppercase text-sky-600">Re-login ×{it.record.reLoginCount}</span>
+                  )}
                 </div>
               </Link>
             ))}

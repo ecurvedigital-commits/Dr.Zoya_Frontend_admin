@@ -7,6 +7,7 @@ import Login from "./pages/Login";
 import Dashboard from "./pages/Dashboard";
 import Employees from "./pages/Employees";
 import StaffAccess from "./pages/StaffAccess";
+import StaffTasks from "./pages/StaffTasks";
 import EmployeeDetail from "./pages/EmployeeDetail";
 import Attendance from "./pages/Attendance";
 import Payroll from "./pages/Payroll";
@@ -65,6 +66,7 @@ export default function App() {
         <Route index element={<Dashboard />} />
         <Route path="employees" element={<Employees />} />
         <Route path="staff-access" element={<StaffAccess />} />
+        <Route path="staff-tasks" element={<StaffTasks />} />
         <Route path="employees/:id" element={<EmployeeDetail />} />
         <Route path="attendance" element={<Attendance />} />
         <Route path="payroll" element={<Payroll />} />

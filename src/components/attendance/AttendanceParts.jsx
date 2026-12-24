@@ -137,48 +137,190 @@ export function RecordModal({ open, onClose, onSaved, record, employee, employee
   );
 }
 
-/** Full-size selfie viewer. */
-export function SelfieModal({ open, onClose, record, name }) {
-  const [failed, setFailed] = useState(false);
-  const src = assetUrl(record?.selfieUrl);
+function LocationSummary({ loc, dark = false }) {
+  if (!loc) {
+    return <span className={`text-[11px] ${dark ? "text-slate-400" : "text-slate-400"}`}>Location not recorded</span>;
+  }
+  const hasCoords = loc.lat != null && loc.lng != null;
+  const label =
+    loc.address ||
+    (hasCoords ? `${Number(loc.lat).toFixed(5)}, ${Number(loc.lng).toFixed(5)}` : null) ||
+    (loc.status === "denied" ? "Permission denied" : "Location unavailable");
+
+  const mapHref = hasCoords ? `https://www.google.com/maps?q=${loc.lat},${loc.lng}` : null;
+
   return (
-    <Modal open={open} onClose={onClose} maxWidth="max-w-md" label="Selfie">
-      <div className="overflow-hidden rounded-3xl bg-slate-900 shadow-2xl">
-        <div className="relative aspect-[3/4] bg-slate-800">
-          {src && !failed ? (
-            <img src={src} alt={`${name || "Employee"} punch-in selfie`} className="h-full w-full object-cover" onError={() => setFailed(true)} />
-          ) : (
-            <div className="grid h-full place-items-center text-sm text-slate-400">{src ? "Selfie could not be loaded (link may have expired — refresh the page)." : "No selfie (added manually)."}</div>
-          )}
+    <div className="space-y-1">
+      <div className={`flex items-start gap-1.5 text-xs ${dark ? "text-slate-200" : "text-slate-600"}`}>
+        <Icon name="mapPin" className={`mt-0.5 h-3.5 w-3.5 shrink-0 ${hasCoords ? "text-emerald-400" : "text-amber-400"}`} />
+        <span className="leading-snug">{label}</span>
+      </div>
+      {hasCoords && (
+        <div className="flex flex-wrap items-center gap-2 pl-5 text-[11px]">
+          <span className={dark ? "text-slate-400 font-mono" : "text-slate-400 font-mono"}>
+            {Number(loc.lat).toFixed(5)}, {Number(loc.lng).toFixed(5)}
+            {loc.accuracy ? ` (±${loc.accuracy}m)` : ""}
+          </span>
+          <a
+            href={mapHref}
+            target="_blank"
+            rel="noopener noreferrer"
+            className={`font-bold underline ${dark ? "text-sky-300 hover:text-sky-200" : "text-indigo-600 hover:text-indigo-700"}`}
+          >
+            Open Map ↗
+          </a>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function SelfieCard({ title, timeLabel, url, location, badgeText, emptyText }) {
+  const [failed, setFailed] = useState(false);
+  const src = assetUrl(url);
+  return (
+    <div className="overflow-hidden rounded-2xl bg-slate-800/80 border border-slate-700/80 flex flex-col">
+      <div className="relative aspect-[3/4] bg-slate-800">
+        {src && !failed ? (
+          <img src={src} alt={title} className="h-full w-full object-cover" onError={() => setFailed(true)} />
+        ) : (
+          <div className="grid h-full place-items-center px-4 text-center text-xs text-slate-400">
+            {src ? "Selfie could not be loaded (refresh page to retry)." : emptyText}
+          </div>
+        )}
+        <span className="absolute left-3 top-3 rounded-full bg-black/60 px-2.5 py-1 text-[11px] font-bold text-white backdrop-blur">
+          {title} · {timeLabel}
+        </span>
+        {badgeText && (
+          <span className="absolute right-3 top-3 rounded-full bg-amber-500/90 px-2.5 py-1 text-[11px] font-bold text-slate-950">
+            {badgeText}
+          </span>
+        )}
+      </div>
+      <div className="p-3.5 bg-slate-900/90 border-t border-slate-800">
+        <LocationSummary loc={location} dark />
+      </div>
+    </div>
+  );
+}
+
+/** Full-size selfie & location viewer for all Punch In / Punch Out sessions. */
+export function SelfieModal({ open, onClose, record, name }) {
+  const sessions =
+    record?.sessions?.length > 0
+      ? record.sessions
+      : record
+        ? [
+            {
+              id: record.id,
+              sessionNumber: 1,
+              punchInAt: record.punchInAt,
+              punchOutAt: record.punchOutAt,
+              selfieUrl: record.selfieUrl,
+              outSelfieUrl: record.outSelfieUrl,
+              inLocation: record.inLocation,
+              outLocation: record.outLocation,
+            },
+          ]
+        : [];
+  const hasMultiple = sessions.length > 1;
+  const hasOutAnywhere = sessions.some((s) => Boolean(s.outSelfieUrl || s.punchOutAt || s.outLocation));
+
+  return (
+    <Modal open={open} onClose={onClose} maxWidth={hasOutAnywhere || hasMultiple ? "max-w-2xl" : "max-w-md"} label="Attendance Selfies & Location">
+      <div className="max-h-[85vh] overflow-y-auto rounded-3xl bg-slate-900 p-4 sm:p-5 text-white shadow-2xl space-y-4">
+        <div className="flex items-center justify-between gap-3">
+          <div>
+            <p className="text-base font-extrabold">{name}</p>
+            <p className="text-xs text-slate-400">
+              {record && formatDate(record.date, { weekday: "long" })}
+              {record?.workedMinutes != null ? ` · Total ${formatMinutes(record.workedMinutes)}` : ""}
+              {hasMultiple ? ` · ${sessions.length} login sessions` : ""}
+            </p>
+          </div>
           <button
             type="button"
             onClick={onClose}
-            className="absolute right-3 top-3 grid h-9 w-9 cursor-pointer place-items-center rounded-full bg-black/50 text-white backdrop-blur hover:bg-black/70"
+            className="grid h-9 w-9 cursor-pointer place-items-center rounded-full bg-white/10 text-white hover:bg-white/20"
             aria-label="Close"
           >
             <Icon name="x" className="h-4 w-4" />
           </button>
         </div>
-        <div className="flex items-center justify-between px-5 py-4 text-white">
-          <div>
-            <p className="font-bold">{name}</p>
-            <p className="text-xs text-slate-400">{record && formatDate(record.date, { weekday: "short" })}</p>
-          </div>
-          <div className="text-right text-sm">
-            <p>In {formatTime(record?.punchInAt)}</p>
-            {record?.isLate && <p className="text-xs font-bold text-amber-400">Late</p>}
-          </div>
+
+        <div className="space-y-5">
+          {sessions.map((s, idx) => {
+            const showOut = Boolean(s.outSelfieUrl || s.punchOutAt || s.outLocation);
+            return (
+              <div key={s.id || idx} className="space-y-2.5">
+                {hasMultiple && (
+                  <div className="flex items-center justify-between border-b border-slate-800 pb-1.5 text-xs">
+                    <span className="font-bold text-sky-300">
+                      Session #{s.sessionNumber || idx + 1} {idx > 0 ? "· Re-Login" : "· Initial Login"}
+                    </span>
+                    {s.workedMinutes != null && (
+                      <span className="text-slate-400">{formatMinutes(s.workedMinutes)}</span>
+                    )}
+                  </div>
+                )}
+                <div className={`grid gap-4 ${showOut ? "sm:grid-cols-2" : "grid-cols-1"}`}>
+                  <SelfieCard
+                    title="Punch In"
+                    timeLabel={s.punchInAt ? formatTime(s.punchInAt) : "—"}
+                    url={s.selfieUrl}
+                    location={s.inLocation}
+                    badgeText={idx === 0 && record?.isLate ? "Late" : idx > 0 ? "Re-login" : null}
+                    emptyText="No punch-in selfie (added manually)."
+                  />
+                  {showOut && (
+                    <SelfieCard
+                      title="Punch Out"
+                      timeLabel={s.punchOutAt ? formatTime(s.punchOutAt) : "—"}
+                      url={s.outSelfieUrl}
+                      location={s.outLocation}
+                      emptyText="No punch-out selfie recorded."
+                    />
+                  )}
+                </div>
+              </div>
+            );
+          })}
         </div>
       </div>
     </Modal>
   );
 }
 
-/** Small selfie thumbnail button. */
-export function SelfieThumb({ record, onClick }) {
+function SingleThumb({ url, label, onClick }) {
   const [failed, setFailed] = useState(false);
-  const src = assetUrl(record?.selfieUrl);
-  if (!src) {
+  const src = assetUrl(url);
+  if (!src) return null;
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="relative h-10 w-10 cursor-pointer overflow-hidden rounded-xl ring-2 ring-white shadow transition hover:scale-110"
+      title={`View ${label} selfie & location`}
+    >
+      {failed ? (
+        <span className="grid h-full w-full place-items-center bg-slate-100 text-slate-300">
+          <Icon name="image" className="h-4 w-4" />
+        </span>
+      ) : (
+        <img src={src} alt={`${label} selfie`} className="h-full w-full object-cover" onError={() => setFailed(true)} />
+      )}
+      <span className="absolute inset-x-0 bottom-0 bg-black/60 text-center text-[9px] font-bold uppercase text-white leading-tight">
+        {label}
+      </span>
+    </button>
+  );
+}
+
+/** Small selfie thumbnail button(s) for Punch In & Punch Out. */
+export function SelfieThumb({ record, onClick }) {
+  const hasIn = Boolean(record?.selfieUrl);
+  const hasOut = Boolean(record?.outSelfieUrl);
+  if (!hasIn && !hasOut) {
     return (
       <span className="grid h-10 w-10 place-items-center rounded-xl bg-slate-100 text-slate-300" title="No selfie">
         <Icon name="image" className="h-4 w-4" />
@@ -186,15 +328,10 @@ export function SelfieThumb({ record, onClick }) {
     );
   }
   return (
-    <button type="button" onClick={onClick} className="h-10 w-10 cursor-pointer overflow-hidden rounded-xl ring-2 ring-white shadow transition hover:scale-110" title="View selfie">
-      {failed ? (
-        <span className="grid h-full w-full place-items-center bg-slate-100 text-slate-300">
-          <Icon name="image" className="h-4 w-4" />
-        </span>
-      ) : (
-        <img src={src} alt="Selfie" className="h-full w-full object-cover" onError={() => setFailed(true)} />
-      )}
-    </button>
+    <div className="flex items-center gap-1.5">
+      {hasIn && <SingleThumb url={record.selfieUrl} label="In" onClick={onClick} />}
+      {hasOut && <SingleThumb url={record.outSelfieUrl} label="Out" onClick={onClick} />}
+    </div>
   );
 }
 
@@ -272,6 +409,38 @@ export function DayDetail({ day, onAdd, onEdit, onDelete, onSelfie }) {
             </div>
           </div>
           {r.isLate && <p className="text-xs font-bold text-amber-600">Late punch-in</p>}
+          {(r.sessions?.length || 0) > 1 && (
+            <div className="space-y-1.5 rounded-xl border border-sky-200 bg-sky-50/70 p-3 text-xs">
+              <p className="text-[10px] font-bold uppercase text-sky-700">
+                Login Sessions ({r.sessions.length})
+              </p>
+              {r.sessions.map((s, i) => (
+                <div key={s.id || i} className="flex flex-wrap items-center justify-between gap-2 text-slate-700">
+                  <span>
+                    <b>#{s.sessionNumber || i + 1}{i > 0 ? " (Re-login)" : ""}:</b> {formatTime(s.punchInAt)} →{" "}
+                    {s.punchOutAt ? formatTime(s.punchOutAt) : "Active"}
+                  </span>
+                  {s.inLocation?.address && <span className="text-[11px] text-slate-500 truncate max-w-[160px]">📍 {s.inLocation.address}</span>}
+                </div>
+              ))}
+            </div>
+          )}
+          {(r.inLocation || r.outLocation) && (
+            <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-3">
+              {r.inLocation && (
+                <div>
+                  <p className="text-[10px] font-bold uppercase text-slate-400 mb-0.5">Punch-In Location</p>
+                  <LocationSummary loc={r.inLocation} />
+                </div>
+              )}
+              {r.outLocation && (
+                <div className={r.inLocation ? "border-t border-slate-200 pt-2" : ""}>
+                  <p className="text-[10px] font-bold uppercase text-slate-400 mb-0.5">Punch-Out Location</p>
+                  <LocationSummary loc={r.outLocation} />
+                </div>
+              )}
+            </div>
+          )}
           {r.edited && (
             <p className="rounded-xl bg-indigo-50 px-3 py-2 text-xs text-indigo-700">
               Edited · “{r.edited.editReason}”
